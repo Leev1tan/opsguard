@@ -1,8 +1,22 @@
 # OpsGuard
 
+[![CI](https://github.com/Leev1tan/opsguard/actions/workflows/ci.yml/badge.svg)](https://github.com/Leev1tan/opsguard/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **Self-hosted reliability guard for small MSPs, WISPs, and Linux infrastructure teams running Proxmox VE/PBS, MikroTik RouterOS, and Zabbix.**
 
 Zero per-device SaaS licensing. Single lightweight container (~25 MB RAM). Read-only API credentials.
+
+## Screenshots
+
+### Operational Dashboard (Proxmox/PBS Watchdog + Zabbix Storm Correlator)
+![OpsGuard Dashboard](docs/screenshots/dashboard.png)
+
+### MikroTik RouterOS Config Drift & Security Audit
+![MikroTik RouterOS Config Drift and Security Audit](docs/screenshots/mikrotik-diff.png)
+
+### Client-Ready HTML Infrastructure Reliability Audit Report
+![OpsGuard HTML Audit Report](docs/screenshots/audit-report.png)
 
 ## Why OpsGuard Exists
 
