@@ -5,8 +5,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from opsguard.collectors.mikrotik import commit_router_config
-from opsguard.collectors.proxmox import analyze_pbs_datastore, analyze_pve_snapshot
+from opsguard.collectors.mikrotik import analyze_router_runtime_health, commit_router_config
+from opsguard.collectors.proxmox import analyze_node_and_ceph_health, analyze_pbs_datastore, analyze_pve_snapshot
 from opsguard.config import OpsGuardConfig, TopologyNode
 from opsguard.correlator import StormCorrelator
 from opsguard.storage import OpsStore
@@ -59,7 +59,29 @@ def populate_demo_data(store: OpsStore, data_dir: Path) -> StormCorrelator:
         {"backup-type": "vm", "backup-id": "103", "backup-time": now - 42 * 3600, "size": 85 * gib, "verification": {"state": "failed", "upid": "UPID:pbs:verify103"}},
     ]
     pbs_findings = analyze_pbs_datastore("pbs-eu-01", "pbs-primary", pbs_usage, pbs_snaps, store=store, now=now)
-    store.replace_source_findings("proxmox", pve_findings + pbs_findings)
+    node_ceph_findings = analyze_node_and_ceph_health(
+        "cluster-eu-msp",
+        nodes_status=[
+            {
+                "node": "pve-site-a-02",
+                "wait_pct": 22.4,
+                "swap_total": 8 * gib,
+                "swap_used": 2.4 * gib,
+                "hung_vms": [{"vmid": 108, "name": "legacy-accounting-win"}],
+            }
+        ],
+        ceph_status={"health": "HEALTH_WARN", "summary": "2 slow ops, oldest 38s on osd.4 (HDD BlueStore)"},
+        osd_perf=[{"id": 4, "commit_latency_ms": 138.0, "apply_latency_ms": 142.0}],
+        now=now,
+    )
+    router_runtime_findings = analyze_router_runtime_health(
+        "gw-site-a-ccr2116",
+        "site-a",
+        conntrack_entries=221000,
+        conntrack_max=262144,
+        cpu_cores=[96.0, 14.0, 12.0, 11.0, 15.0, 10.0, 13.0, 12.0],
+    )
+    store.replace_source_findings("proxmox", pve_findings + pbs_findings + node_ceph_findings + router_runtime_findings)
 
     # 3. MikroTik Git-backed drift + high-risk firewall exposure
     repo_dir = data_dir / "mikrotik-configs"
@@ -157,11 +179,11 @@ def simulate_wan_storm(correlator: StormCorrelator, event_prefix: int = 5000) ->
     return {"alerts_replayed": ev_num - event_prefix}
 
 
-def make_demo_config(data_dir: str = "./data/demo", port: int = 8090) -> OpsGuardConfig:
+def make_demo_config(data_dir: str = "./data/demo", port: int = 8090, host: str = "127.0.0.1") -> OpsGuardConfig:
     return OpsGuardConfig(
         client_name="Demo MSP — Proxmox + MikroTik + Zabbix Fleet",
         data_dir=data_dir,
-        bind_host="127.0.0.1",
+        bind_host=host,
         bind_port=port,
         topology=build_demo_topology(),
     )

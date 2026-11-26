@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rep.add_argument("-o", "--output", default="", help="Optional output file path")
 
     p_demo = sub.add_parser("demo", help="Launch realistic simulated MSP fleet demo (no real routers/PVE needed)")
+    p_demo.add_argument("--host", default="127.0.0.1", help="Bind host (use 0.0.0.0 inside containers/k3s)")
     p_demo.add_argument("--port", type=int, default=8090)
     p_demo.add_argument("--data-dir", default="./data/demo")
     p_demo.add_argument("--report-only", action="store_true", help="Populate demo data, print Markdown audit report, and exit")
@@ -62,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
         data_dir = Path(args.data_dir)
         if data_dir.exists():
             shutil.rmtree(data_dir)
-        cfg = make_demo_config(data_dir=str(data_dir), port=args.port)
+        cfg = make_demo_config(data_dir=str(data_dir), port=args.port, host=args.host)
         app = OpsGuardApp(cfg)
         app.correlator = populate_demo_data(app.store, data_dir)
         if args.report_only:

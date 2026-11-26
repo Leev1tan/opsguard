@@ -102,6 +102,64 @@ def detect_security_risks(diff_text: str) -> list[dict[str, str]]:
     return flags
 
 
+def analyze_router_runtime_health(
+    router_name: str,
+    site: str,
+    *,
+    conntrack_entries: int = 0,
+    conntrack_max: int = 0,
+    cpu_cores: list[float] | None = None,
+    router_year: int | None = None,
+    max_conntrack_pct: float = 80.0,
+) -> list[dict[str, Any]]:
+    """Detect edge-router runtime hazards: conntrack exhaustion, RSS single-core pinning, and unset clocks."""
+    findings: list[dict[str, Any]] = []
+
+    if conntrack_max > 0:
+        pct = (conntrack_entries / conntrack_max) * 100.0
+        if pct >= max_conntrack_pct:
+            sev = "critical" if pct >= 90.0 else "high"
+            findings.append(
+                {
+                    "target": f"{site}/{router_name}/conntrack",
+                    "category": "mikrotik_conntrack_high",
+                    "severity": sev,
+                    "title": f"MikroTik {router_name} conntrack table {pct:.1f}% full ({conntrack_entries}/{conntrack_max})",
+                    "detail": "Approaching NAT connection-tracking exhaustion — new client flows will drop silently.",
+                    "metadata": {"router": router_name, "site": site, "conntrack_pct": round(pct, 1)},
+                }
+            )
+
+    if cpu_cores and len(cpu_cores) >= 2:
+        peak = max(cpu_cores)
+        avg = sum(cpu_cores) / len(cpu_cores)
+        if peak >= 90.0 and avg <= 55.0:
+            findings.append(
+                {
+                    "target": f"{site}/{router_name}/cpu",
+                    "category": "mikrotik_rss_core_pinned",
+                    "severity": "high",
+                    "title": f"Single-core CPU pinning on {router_name} (peak {peak:.0f}% vs avg {avg:.0f}%)",
+                    "detail": "Likely BNG/NAT elephant flow or RSS queue imbalance pinning one CPU core while total CPU looks healthy.",
+                    "metadata": {"router": router_name, "site": site, "peak_cpu": peak, "avg_cpu": round(avg, 1)},
+                }
+            )
+
+    if router_year is not None and router_year < 2024:
+        findings.append(
+            {
+                "target": f"{site}/{router_name}/clock",
+                "category": "clock_skew",
+                "severity": "warning",
+                "title": f"MikroTik {router_name} clock unset (year {router_year})",
+                "detail": "Device NTP clock is not synced — breaks TLS validation, log correlation, and last-seen alerts.",
+                "metadata": {"router": router_name, "site": site, "year": router_year},
+            }
+        )
+
+    return findings
+
+
 def ensure_git_repo(repo_dir: Path) -> None:
     repo_dir.mkdir(parents=True, exist_ok=True)
     if not (repo_dir / ".git").exists():

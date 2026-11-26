@@ -125,6 +125,40 @@ class TestStormCorrelator(unittest.TestCase):
         finally:
             store.close()
 
+    def test_snmp_or_exporter_blocked_does_not_trigger_fake_site_outage_collapse(self) -> None:
+        store = OpsStore(":memory:")
+        try:
+            correlator = StormCorrelator(store=store, topology=build_demo_topology(), storm_window_seconds=300)
+            a1 = correlator.ingest_alert(
+                {
+                    "event_id": "3001",
+                    "host": "sw-site-a-crs326",
+                    "severity": "Warning",
+                    "nseverity": 2,
+                    "status": "PROBLEM",
+                    "subject": "No SNMP data collection (port 161 timeout)",
+                    "message": "SNMP agent unavailable on port 161",
+                    "tags": [{"tag": "site", "value": "site-a"}],
+                }
+            )
+            a2 = correlator.ingest_alert(
+                {
+                    "event_id": "3002",
+                    "host": "pve-site-a-01",
+                    "severity": "Warning",
+                    "nseverity": 2,
+                    "status": "PROBLEM",
+                    "subject": "node_exporter metrics endpoint timeout on port 9100",
+                    "message": "Exporter unreachable",
+                    "tags": [{"tag": "site", "value": "site-a"}],
+                }
+            )
+            # Separate per-host trigger incidents — NOT falsely merged into a site-a WAN outage!
+            self.assertNotEqual(a1["incident_id"], a2["incident_id"])
+            self.assertEqual(store.storm_stats()["total_incidents"], 2)
+        finally:
+            store.close()
+
 
 if __name__ == "__main__":
     unittest.main()

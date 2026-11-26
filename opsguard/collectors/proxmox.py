@@ -259,6 +259,123 @@ def analyze_pbs_datastore(
     return findings
 
 
+def analyze_node_and_ceph_health(
+    cluster_name: str,
+    nodes_status: list[dict[str, Any]],
+    ceph_status: dict[str, Any] | None = None,
+    osd_perf: list[dict[str, Any]] | None = None,
+    *,
+    max_iowait_pct: float = 15.0,
+    max_swap_pct: float = 20.0,
+    max_osd_commit_ms: float = 60.0,
+    max_clock_skew_sec: float = 300.0,
+    now: float | None = None,
+) -> list[dict[str, Any]]:
+    """Detect real-world ISP/MSP Proxmox & Ceph killers: slow BlueStore OSDs, host swap/iowait, hung VMs, and clock drift."""
+    now_ts = now if now is not None else time.time()
+    findings: list[dict[str, Any]] = []
+
+    for node_info in nodes_status:
+        node = str(node_info.get("node") or "unknown")
+        iowait = float(node_info.get("wait_pct") or 0.0)
+        if iowait >= max_iowait_pct:
+            sev = "critical" if iowait >= 30.0 else "high"
+            findings.append(
+                {
+                    "target": f"{cluster_name}/{node}",
+                    "category": "proxmox_high_iowait",
+                    "severity": sev,
+                    "title": f"High disk I/O wait ({iowait:.1f}%) on {node}",
+                    "detail": f"Node {node} I/O wait exceeds {max_iowait_pct:.0f}% — check HDD/SSD wearout or Ceph/ZFS bottleneck.",
+                    "metadata": {"cluster": cluster_name, "node": node, "wait_pct": round(iowait, 1)},
+                }
+            )
+
+        swap_total = float(node_info.get("swap_total") or 0.0)
+        swap_used = float(node_info.get("swap_used") or 0.0)
+        if swap_total > 0:
+            swap_pct = (swap_used / swap_total) * 100.0
+            if swap_pct >= max_swap_pct:
+                findings.append(
+                    {
+                        "target": f"{cluster_name}/{node}",
+                        "category": "proxmox_host_swap",
+                        "severity": "high",
+                        "title": f"Proxmox host {node} swapping ({swap_pct:.1f}% swap used)",
+                        "detail": "Hypervisor swap pressure causes VM soft-lockups and hung ACPI shutdowns. Check ZFS ARC cap & RAM overcommit.",
+                        "metadata": {"cluster": cluster_name, "node": node, "swap_pct": round(swap_pct, 1)},
+                    }
+                )
+
+        # Year-2000 / broken NTP clock drift check
+        node_time = node_info.get("node_time")
+        if node_time is not None:
+            nt = float(node_time)
+            if nt < 1_704_067_200.0 or abs(now_ts - nt) > max_clock_skew_sec:
+                findings.append(
+                    {
+                        "target": f"{cluster_name}/{node}",
+                        "category": "clock_skew",
+                        "severity": "high",
+                        "title": f"Clock skew / NTP failure on {node} (delta {abs(now_ts - nt):.0f}s)",
+                        "detail": "Unsynchronized clocks break Corosync quorum, Ceph monitors, and backup freshness calculations.",
+                        "metadata": {"cluster": cluster_name, "node": node, "skew_sec": round(abs(now_ts - nt), 1)},
+                    }
+                )
+
+        # Running-but-hung VMs (QEMU guest agent ping failed)
+        for vm in node_info.get("hung_vms", []):
+            vmid = str(vm.get("vmid") or "?")
+            name = str(vm.get("name") or f"vm-{vmid}")
+            findings.append(
+                {
+                    "target": f"{cluster_name}/{node}/vm-{vmid}",
+                    "category": "vm_guest_hung",
+                    "severity": "high",
+                    "title": f"VM {name} (VMID {vmid}) running but guest agent unresponsive",
+                    "detail": f"Running guest on {node} failed QEMU guest-agent ping — possible kernel soft-lockup or I/O stall.",
+                    "metadata": {"cluster": cluster_name, "node": node, "vmid": vmid},
+                }
+            )
+
+    # Ceph cluster health & per-OSD BlueStore commit latency
+    if ceph_status:
+        health = str(ceph_status.get("health") or "HEALTH_OK").upper()
+        if health != "HEALTH_OK":
+            sev = "critical" if health == "HEALTH_ERR" else "high"
+            summary = str(ceph_status.get("summary") or "Check `ceph health detail`")
+            findings.append(
+                {
+                    "target": f"{cluster_name}/ceph",
+                    "category": "ceph_health",
+                    "severity": sev,
+                    "title": f"Ceph cluster reported {health}",
+                    "detail": summary,
+                    "metadata": {"cluster": cluster_name, "health": health},
+                }
+            )
+
+    for osd in osd_perf or []:
+        osd_id = str(osd.get("id") or "?")
+        commit_ms = float(osd.get("commit_latency_ms") or 0.0)
+        apply_ms = float(osd.get("apply_latency_ms") or 0.0)
+        worst_ms = max(commit_ms, apply_ms)
+        if worst_ms >= max_osd_commit_ms:
+            sev = "critical" if worst_ms >= 100.0 else "high"
+            findings.append(
+                {
+                    "target": f"{cluster_name}/ceph/osd.{osd_id}",
+                    "category": "ceph_slow_osd",
+                    "severity": sev,
+                    "title": f"Slow Ceph BlueStore OSD.{osd_id} (commit {commit_ms:.0f}ms / apply {apply_ms:.0f}ms)",
+                    "detail": f"Exceeds {max_osd_commit_ms:.0f}ms threshold — slow HDD/SSD OSDs cause severe VM stalls and 40+ min installs.",
+                    "metadata": {"cluster": cluster_name, "osd": osd_id, "commit_ms": commit_ms, "apply_ms": apply_ms},
+                }
+            )
+
+    return findings
+
+
 def poll_proxmox_cluster(cfg: ProxmoxNodeConfig, timeout: int = 15) -> list[dict[str, Any]]:
     """Live poll a Proxmox VE cluster over its official REST API."""
     headers = {"Authorization": f"PVEAPIToken={cfg.token_id}={cfg.token_secret}"}

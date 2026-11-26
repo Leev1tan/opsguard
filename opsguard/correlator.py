@@ -119,7 +119,17 @@ class StormCorrelator:
         return "workload"
 
     @staticmethod
+    def _is_exporter_only_alert(subject: str, message: str) -> bool:
+        """Detect pure SNMP/exporter port blocks so they do NOT trigger false site-wide outage storms."""
+        blob = f"{subject} {message}".lower()
+        has_exporter = any(kw in blob for kw in ("snmp", "exporter", "node_exporter", "port 9100", "port 161", "metrics endpoint"))
+        has_icmp_down = any(kw in blob for kw in ("icmp", "ping", "host is down", "wan link down"))
+        return has_exporter and not has_icmp_down
+
+    @staticmethod
     def _is_connectivity_alert(subject: str, message: str) -> bool:
+        if StormCorrelator._is_exporter_only_alert(subject, message):
+            return False
         blob = f"{subject} {message}".lower()
         return any(
             kw in blob

@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 import unittest
 
-from opsguard.collectors.proxmox import analyze_pbs_datastore, analyze_pve_snapshot
+from opsguard.collectors.proxmox import analyze_node_and_ceph_health, analyze_pbs_datastore, analyze_pve_snapshot
 from opsguard.storage import OpsStore
 
 
@@ -103,6 +103,30 @@ class TestProxmoxAnalyzer(unittest.TestCase):
             self.assertEqual(len(by_cat.get("backup_size_drop", [])), 2)
         finally:
             store.close()
+
+    def test_node_and_ceph_health_catches_slow_osd_swap_iowait_hung_vm_and_clock_skew(self) -> None:
+        now = 1_795_000_000.0
+        findings = analyze_node_and_ceph_health(
+            "cluster-isp",
+            nodes_status=[
+                {
+                    "node": "pve-03",
+                    "wait_pct": 31.5,
+                    "swap_total": 8 * (1024**3),
+                    "swap_used": 3 * (1024**3),
+                    "node_time": 946_684_800.0,  # Year 2000 clock bug
+                    "hung_vms": [{"vmid": 120, "name": "radius-02"}],
+                }
+            ],
+            ceph_status={"health": "HEALTH_WARN", "summary": "slow BlueStore ops"},
+            osd_perf=[{"id": 7, "commit_latency_ms": 145.0, "apply_latency_ms": 152.0}],
+            now=now,
+        )
+        cats = {f["category"] for f in findings}
+        self.assertEqual(
+            cats,
+            {"proxmox_high_iowait", "proxmox_host_swap", "clock_skew", "vm_guest_hung", "ceph_health", "ceph_slow_osd"},
+        )
 
 
 if __name__ == "__main__":

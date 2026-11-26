@@ -6,7 +6,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from opsguard.collectors.mikrotik import commit_router_config, detect_security_risks, sanitize_rsc
+from opsguard.collectors.mikrotik import (
+    analyze_router_runtime_health,
+    commit_router_config,
+    detect_security_risks,
+    sanitize_rsc,
+)
 from opsguard.storage import OpsStore
 
 
@@ -96,6 +101,18 @@ class TestMikroTikCollector(unittest.TestCase):
             "+/ip address add address=10.0.50.1/24 interface=vlan50\n"
         )
         self.assertEqual(detect_security_risks(safe_diff), [])
+
+    def test_router_runtime_health_detects_conntrack_rss_pinning_and_clock(self) -> None:
+        findings = analyze_router_runtime_health(
+            "bng-01",
+            "pop-central",
+            conntrack_entries=245000,
+            conntrack_max=262144,
+            cpu_cores=[98.0, 12.0, 10.0, 11.0],
+            router_year=2000,
+        )
+        cats = {f["category"] for f in findings}
+        self.assertEqual(cats, {"mikrotik_conntrack_high", "mikrotik_rss_core_pinned", "clock_skew"})
 
 
 if __name__ == "__main__":

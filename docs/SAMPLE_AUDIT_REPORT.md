@@ -1,10 +1,10 @@
 # Infrastructure Reliability Audit — Demo MSP — Proxmox + MikroTik + Zabbix Fleet
-Generated: 2026-11-26 22:16 UTC  
+Generated: 2026-11-26 22:25 UTC  
 **Overall Reliability Score:** 0/100  
-**Open Risks:** 5 critical · 4 high · 1 warning
+**Open Risks:** 6 critical · 10 high · 1 warning
 
 ## 1. Executive Summary
-- **Proxmox / PBS Active Findings:** 6
+- **Proxmox / PBS Active Findings:** 13
 - **MikroTik Config Drifts Recorded:** 2
 - **Zabbix Alert-Storm Suppression:** 22 raw alerts -> 2 correlated incidents (**90.9% noise reduction**)
 
@@ -15,11 +15,18 @@ Generated: 2026-11-26 22:16 UTC
 - **[HIGH] PBS datastore 'pbs-primary' is 89.0% full** (`pbs-eu-01/pbs-primary`): Used 3560.0 GiB of 4000.0 GiB (threshold 85%). Check prune + GC jobs.
 - **[HIGH] Sudden backup size drop (-62.5%) on vm/101** (`pbs-eu-01/pbs-primary/vm-101`): Snapshot shrank from 120.00 GiB to 45.00 GiB in 'pbs-primary'. Inspect for truncated/empty volume.
 - **[CRITICAL] PBS verification FAILED for vm/103 in 'pbs-primary'** (`pbs-eu-01/pbs-primary/vm-103`): Corrupted or missing chunks detected during PBS verify (UPID: UPID:pbs:verify103).
+- **[HIGH] High disk I/O wait (22.4%) on pve-site-a-02** (`cluster-eu-msp/pve-site-a-02`): Node pve-site-a-02 I/O wait exceeds 15% — check HDD/SSD wearout or Ceph/ZFS bottleneck.
+- **[HIGH] Proxmox host pve-site-a-02 swapping (30.0% swap used)** (`cluster-eu-msp/pve-site-a-02`): Hypervisor swap pressure causes VM soft-lockups and hung ACPI shutdowns. Check ZFS ARC cap & RAM overcommit.
+- **[HIGH] VM legacy-accounting-win (VMID 108) running but guest agent unresponsive** (`cluster-eu-msp/pve-site-a-02/vm-108`): Running guest on pve-site-a-02 failed QEMU guest-agent ping — possible kernel soft-lockup or I/O stall.
+- **[HIGH] Ceph cluster reported HEALTH_WARN** (`cluster-eu-msp/ceph`): 2 slow ops, oldest 38s on osd.4 (HDD BlueStore)
+- **[CRITICAL] Slow Ceph BlueStore OSD.4 (commit 138ms / apply 142ms)** (`cluster-eu-msp/ceph/osd.4`): Exceeds 60ms threshold — slow HDD/SSD OSDs cause severe VM stalls and 40+ min installs.
+- **[HIGH] MikroTik gw-site-a-ccr2116 conntrack table 84.3% full (221000/262144)** (`site-a/gw-site-a-ccr2116/conntrack`): Approaching NAT connection-tracking exhaustion — new client flows will drop silently.
+- **[HIGH] Single-core CPU pinning on gw-site-a-ccr2116 (peak 96% vs avg 23%)** (`site-a/gw-site-a-ccr2116/cpu`): Likely BNG/NAT elephant flow or RSS queue imbalance pinning one CPU core while total CPU looks healthy.
 
 ## 3. MikroTik Configuration Drift & Security Audit
-- **gw-site-b-rb5009** (site `site-b`, commit `56327c0`, 1 changed lines) — **SECURITY FLAGS (1)**
+- **gw-site-b-rb5009** (site `site-b`, commit `4030cfc`, 1 changed lines) — **SECURITY FLAGS (1)**
   - [WARNING] Dynamic routing (BGP/OSPF/filter) configuration modified: `/routing filter rule add chain=uplink-in rule="accept"`
-- **gw-site-a-ccr2116** (site `site-a`, commit `3e40747`, 4 changed lines) — **SECURITY FLAGS (3)**
+- **gw-site-a-ccr2116** (site `site-a`, commit `f89857a`, 4 changed lines) — **SECURITY FLAGS (3)**
   - [HIGH] allow-remote-requests=yes enabled on DNS — verify UDP/TCP 53 is dropped on WAN: `/ip dns set allow-remote-requests=yes servers=1.1.1.1,9.9.9.9`
   - [CRITICAL] Firewall drop rule modified or removed: `/ip firewall filter add chain=input in-interface-list=WAN action=drop comment="drop all WAN input"`
   - [CRITICAL] Management port (SSH/Telnet/HTTP/Winbox/API) accepted on input chain without strict restriction: `/ip firewall filter add chain=input action=accept protocol=tcp dst-port=8291 comment="temp remote winbox"`
