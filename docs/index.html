@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OpsGuard — Self-Hosted Reliability Watchdog for Proxmox, MikroTik &amp; Zabbix</title>
+<meta name="description" content="Open-source reliability guard catching silent Proxmox VE/PBS/Ceph failures, MikroTik RouterOS config drift &amp; security regressions, and Zabbix 7.0 alert storms." />
+<style>
+  :root {
+    --bg: #0b0f17;
+    --surface: #111827;
+    --surface-2: #0f1623;
+    --border: #1f2937;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --accent: #38bdf8;
+    --accent-dark: #0284c7;
+    --green: #22c55e;
+    --red: #ef4444;
+    --orange: #f97316;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(1200px 600px at 50% -150px, rgba(56, 189, 248, 0.14), transparent 70%), var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 22px; }
+
+  nav {
+    position: sticky; top: 0; z-index: 20;
+    backdrop-filter: blur(12px);
+    background: rgba(11, 15, 23, 0.82);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-inner {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 64px; gap: 16px;
+  }
+  .brand { font-weight: 800; font-size: 18px; color: #fff; letter-spacing: 0.2px; display: flex; align-items: center; gap: 10px; }
+  .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }
+  .nav-links { display: flex; align-items: center; gap: 20px; font-size: 14px; }
+  .nav-links a { color: var(--muted); }
+  .nav-links a:hover { color: #fff; text-decoration: none; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 11px 20px; border-radius: 8px; font-weight: 600; font-size: 14px;
+    border: 1px solid #334155; background: #1e293b; color: #fff;
+    transition: transform .12s ease, border-color .15s ease, background .15s ease;
+    cursor: pointer; text-decoration: none !important;
+  }
+  .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .btn.primary { background: var(--accent-dark); border-color: var(--accent-dark); }
+  .btn.primary:hover { background: #0369a1; border-color: var(--accent); }
+  .btn.emerald { background: #15803d; border-color: #16a34a; }
+  .btn.emerald:hover { background: #166534; border-color: #4ade80; }
+  .btn.sm { padding: 7px 14px; font-size: 13px; }
+
+  .hero { padding: 76px 0 56px; text-align: center; }
+  .pill {
+    display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(56, 189, 248, 0.12); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3);
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    margin: 0 auto 18px; max-width: 860px; font-size: clamp(32px, 5vw, 52px);
+    line-height: 1.12; letter-spacing: -0.02em; color: #fff;
+  }
+  .hero p {
+    margin: 0 auto 28px; max-width: 720px; font-size: 17px; color: var(--muted);
+  }
+  .hero-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 28px; }
+  .meta-strip {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 22px;
+    font-size: 13px; color: var(--muted);
+  }
+  .meta-strip span strong { color: #e5e7eb; }
+
+  section { padding: 54px 0; }
+  .sec-head { text-align: center; max-width: 720px; margin: 0 auto 36px; }
+  .sec-head h2 { margin: 0 0 10px; font-size: 28px; color: #fff; }
+  .sec-head p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  .cards-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  @media (max-width: 860px) { .cards-3 { grid-template-columns: 1fr; } .nav-links .hide-sm { display: none; } }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px;
+  }
+  .card-tag {
+    display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+    padding: 3px 8px; border-radius: 4px; margin-bottom: 12px;
+  }
+  .tag-red { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.32); }
+  .tag-orange { background: rgba(249, 115, 22, 0.16); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.32); }
+  .tag-blue { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+  .card h3 { margin: 0 0 10px; font-size: 18px; color: #fff; }
+  .card p, .card li { color: var(--muted); font-size: 14px; }
+  .card ul { margin: 10px 0 0; padding-left: 18px; }
+  .card li { margin-bottom: 6px; }
+
+  .shot {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    overflow: hidden; margin-bottom: 24px;
+  }
+  .shot-bar {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--surface-2);
+  }
+  .shot-bar strong { color: #fff; font-size: 15px; }
+  .shot-bar span { color: var(--muted); font-size: 13px; }
+  .shot img { display: block; width: 100%; height: auto; }
+
+  .pricing .card { display: flex; flex-direction: column; }
+  .pricing .card.featured {
+    border-color: var(--accent-dark);
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25), 0 16px 40px rgba(2, 132, 199, 0.15);
+  }
+  .price { font-size: 34px; font-weight: 800; color: #fff; margin: 8px 0 4px; }
+  .price small { font-size: 14px; font-weight: 500; color: var(--muted); }
+  .pricing ul { flex: 1; margin-bottom: 20px; }
+
+  pre.code {
+    background: #070b11; border: 1px solid var(--border); border-radius: 10px;
+    padding: 18px 20px; overflow-x: auto; font-size: 13px; color: #cbd5e1;
+    max-width: 760px; margin: 0 auto;
+  }
+
+  footer {
+    border-top: 1px solid var(--border); padding: 34px 0 48px; margin-top: 32px;
+    color: var(--muted); font-size: 13px; text-align: center;
+  }
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap nav-inner">
+    <a class="brand" href="#"><span class="brand-dot"></span> OpsGuard <span style="font-weight:500;color:#9ca3af;font-size:13px;">v0.2.0</span></a>
+    <div class="nav-links">
+      <a class="hide-sm" href="#problems">Problems Solved</a>
+      <a class="hide-sm" href="#screenshots">Screenshots</a>
+      <a class="hide-sm" href="#audit">72-Hour Audit</a>
+      <a href="https://github.com/Leev1tan/opsguard" target="_blank" rel="noopener">GitHub</a>
+      <a class="btn primary sm" href="https://opsguard-demo.k3s.ksm.in.ua" target="_blank" rel="noopener">Try Live Demo</a>
+    </div>
+  </div>
+</nav>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div class="pill">Open-Source MIT &middot; Self-Hosted &middot; ~25 MB RAM &middot; Read-Only API Access</div>
+      <h1>Make Proxmox VE/PBS, MikroTik &amp; Zabbix Infrastructure Boring and Reliable</h1>
+      <p>
+        OpsGuard catches silent Proxmox/PBS/Ceph failures, tracks MikroTik RouterOS config drift &amp; WAN security regressions in Git, and collapses Zabbix 7.0 alert storms into single root-cause incidents &mdash; with zero per-device SaaS licensing.
+      </p>
+      <div class="hero-cta">
+        <a class="btn primary" href="https://opsguard-demo.k3s.ksm.in.ua" target="_blank" rel="noopener">Try Live Interactive Demo &rarr;</a>
+        <a class="btn emerald" href="https://www.upwork.com/freelancers/~019d6e703c4638ba62" target="_blank" rel="noopener">Book a 72-Hour Reliability Audit</a>
+        <a class="btn" href="https://github.com/Leev1tan/opsguard" target="_blank" rel="noopener">Star on GitHub</a>
+      </div>
+      <div class="meta-strip">
+        <span><strong>90%+</strong> Zabbix alert-storm noise cut</span>
+        <span><strong>Read-only</strong> PVEAuditor / PBS Audit / RouterOS RO</span>
+        <span><strong>1-Click</strong> HTML &amp; Markdown client audit reports</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="problems">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Three Blind Spots Every Proxmox + MikroTik + Zabbix Team Hits</h2>
+        <p>Standard templates tell you CPU is 14% while a VM hasn't backed up in a week, a WAN firewall drop rule was removed, and one gateway reboot fires 21 downstream alerts.</p>
+      </div>
+      <div class="cards-3">
+        <div class="card">
+          <span class="card-tag tag-red">Proxmox VE / PBS / Ceph</span>
+          <h3>Silent Backup &amp; Storage Failures</h3>
+          <ul>
+            <li>Running VMs/LXCs silently omitted from VZDump backup jobs</li>
+            <li>Stale or failed PBS verification runs &amp; &gt;40% backup size drops</li>
+            <li>PBS datastores crossing 85% without prune/GC</li>
+            <li>Ceph BlueStore slow OSD latency (&ge;60ms/100ms), host swap/iowait pressure, hung VMs &amp; NTP skew</li>
+          </ul>
+        </div>
+        <div class="card">
+          <span class="card-tag tag-orange">MikroTik RouterOS v6 / v7</span>
+          <h3>Config Drift &amp; Runtime Traps</h3>
+          <ul>
+            <li>Git-backed <code>/export terse</code> with volatile timestamps stripped (zero false diffs)</li>
+            <li>Auto-flags WAN Winbox 8291/SSH exposure, open DNS resolvers, removed WAN drop rules &amp; BGP/OSPF edits</li>
+            <li>Runtime health checks for conntrack table exhaustion, single-core RSS CPU pinning &amp; unset clocks</li>
+          </ul>
+        </div>
+        <div class="card">
+          <span class="card-tag tag-blue">Zabbix 7.0 Webhook</span>
+          <h3>Alert-Storm Correlation</h3>
+          <ul>
+            <li>Ready-to-import Zabbix 7.0 Webhook Media Type (<code>opsguard_mediatype.yaml</code>)</li>
+            <li>Collapses 20&ndash;40 downstream VM/switch alerts into 1 upstream gateway root-cause incident</li>
+            <li>Split SNMP/exporter vs ICMP guard prevents blocked exporters from faking site-wide outages</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screenshots">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Live Output From OpsGuard v0.2.0</h2>
+        <p>Captured directly from the <a href="https://opsguard-demo.k3s.ksm.in.ua" target="_blank" rel="noopener">live k3s demo instance</a> (simulated MSP fleet).</p>
+      </div>
+
+      <div class="shot">
+        <div class="shot-bar">
+          <strong>1. Operational Dashboard</strong>
+          <span>Proxmox/PBS/Ceph Watchdog + Zabbix Alert-Storm Correlator (90.9% noise cut)</span>
+        </div>
+        <img src="screenshots/dashboard.png" alt="OpsGuard v0.2.0 Dashboard showing Proxmox, PBS, Ceph, and Zabbix storm correlation" loading="lazy" />
+      </div>
+
+      <div class="shot">
+        <div class="shot-bar">
+          <strong>2. MikroTik RouterOS Config Drift &amp; Security Audit</strong>
+          <span>Colored unified diffs automatically flagging WAN Winbox 8291, dropped WAN rule &amp; open DNS</span>
+        </div>
+        <img src="screenshots/mikrotik-diff.png" alt="OpsGuard MikroTik RouterOS colored unified diff catching WAN Winbox 8291 and open DNS" loading="lazy" />
+      </div>
+
+      <div class="shot">
+        <div class="shot-bar">
+          <strong>3. Client-Ready HTML Infrastructure Reliability Audit Report</strong>
+          <span>Print-to-PDF executive report exported from <code>/api/audit-report?format=html</code></span>
+        </div>
+        <img src="screenshots/audit-report.png" alt="OpsGuard HTML Infrastructure Reliability Audit Report" loading="lazy" />
+      </div>
+    </div>
+  </section>
+
+  <section id="quickstart">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Run the 10-Second Local Demo</h2>
+        <p>No hardware required. Inspect the simulated fleet locally or deploy via Docker Compose / systemd.</p>
+      </div>
+      <pre class="code">git clone https://github.com/Leev1tan/opsguard.git
+cd opsguard
+pip install -r requirements.txt
+python3 -m opsguard demo --host 127.0.0.1 --port 8090
+# Open http://127.0.0.1:8090</pre>
+    </div>
+  </section>
+
+  <section id="audit" class="pricing">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Need a Done-For-You 72-Hour Reliability Audit?</h2>
+        <p>Fixed-price scoped engagements for small MSPs, WISPs, and SMB IT teams &mdash; read-only audit access, zero surprise hourly bills, async-friendly delivery.</p>
+      </div>
+      <div class="cards-3">
+        <div class="card">
+          <span class="card-tag tag-blue">Starter &middot; 2 Days</span>
+          <h3>Read-Only Fleet Audit</h3>
+          <div class="price">$450 <small>fixed</small></div>
+          <ul>
+            <li>1 Proxmox VE/PBS cluster + up to 3 MikroTik routers</li>
+            <li>Zero production writes (read-only API/SSH credentials)</li>
+            <li>Full HTML/PDF Infrastructure Reliability Audit Report</li>
+            <li>Prioritized remediation checklist</li>
+          </ul>
+          <a class="btn" href="https://www.upwork.com/freelancers/~019d6e703c4638ba62" target="_blank" rel="noopener">Request Starter Audit</a>
+        </div>
+        <div class="card featured">
+          <span class="card-tag tag-orange">Most Popular &middot; 3 Days</span>
+          <h3>Audit + OpsGuard Setup</h3>
+          <div class="price">$750 <small>fixed</small></div>
+          <ul>
+            <li>Everything in Starter Read-Only Audit</li>
+            <li>Self-hosted OpsGuard deployment (Docker or systemd)</li>
+            <li>Zabbix 7.0 webhook alert-storm correlator configured</li>
+            <li>MikroTik Git config-drift + Telegram/Slack alerts</li>
+            <li>30-minute recorded handover walkthrough</li>
+          </ul>
+          <a class="btn primary" href="https://www.upwork.com/freelancers/~019d6e703c4638ba62" target="_blank" rel="noopener">Book 72-Hour Audit &rarr;</a>
+        </div>
+        <div class="card">
+          <span class="card-tag tag-red">Advanced &middot; 5 Days</span>
+          <h3>Audit + Hands-On Hardening</h3>
+          <div class="price">$1,400 <small>fixed</small></div>
+          <ul>
+            <li>Everything in Standard (up to 3 PVE nodes &amp; 10 routers)</li>
+            <li>Fix silent VZDump/PBS verify &amp; GC gaps + test restore</li>
+            <li>Harden MikroTik WAN firewalls in Safe Mode</li>
+            <li>Tune Zabbix trigger hysteresis &amp; proxy dependencies</li>
+          </ul>
+          <a class="btn" href="https://www.upwork.com/freelancers/~019d6e703c4638ba62" target="_blank" rel="noopener">Request Advanced Scope</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    OpsGuard &middot; MIT Licensed &middot; Maintained by Volodymyr Shabat &middot;
+    <a href="https://github.com/Leev1tan/opsguard" target="_blank" rel="noopener">GitHub</a> &middot;
+    <a href="https://opsguard-demo.k3s.ksm.in.ua" target="_blank" rel="noopener">Live Demo</a> &middot;
+    <a href="https://www.upwork.com/freelancers/~019d6e703c4638ba62" target="_blank" rel="noopener">Upwork</a>
+  </div>
+</footer>
+</body>
+</html>
