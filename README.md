@@ -1,7 +1,7 @@
 # OpsGuard
 
-[![CI](https://github.com/Leev1tan/opsguard/actions/workflows/ci.yml/badge.svg)](https://github.com/Leev1tan/opsguard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](requirements.txt)
 
 **Self-hosted reliability guard for small MSPs, WISPs, and Linux infrastructure teams running Proxmox VE/PBS, MikroTik RouterOS, and Zabbix.**
 
