@@ -1,0 +1,24 @@
+services:
+  opsguard:
+    build: .
+    container_name: opsguard
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+      - ./data:/data
+    env_file:
+      - path: .env
+        required: false
+    command: ["serve", "-c", "/config/config.yaml"]
+
+  # Zero-setup interactive demo profile:
+  #   docker compose --profile demo up --build opsguard-demo
+  opsguard-demo:
+    profiles: ["demo"]
+    build: .
+    container_name: opsguard-demo
+    ports:
+      - "127.0.0.1:8090:8090"
+    command: ["demo", "--port", "8090", "--data-dir", "/tmp/opsguard-demo"]

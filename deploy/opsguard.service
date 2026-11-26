@@ -1,0 +1,22 @@
+[Unit]
+Description=OpsGuard — Proxmox, MikroTik, and Zabbix Reliability Guard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=opsguard
+Group=opsguard
+WorkingDirectory=/opt/opsguard
+EnvironmentFile=-/etc/opsguard/opsguard.env
+ExecStart=/usr/bin/python3 -m opsguard serve -c /etc/opsguard/config.yaml
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/opsguard
+
+[Install]
+WantedBy=multi-user.target

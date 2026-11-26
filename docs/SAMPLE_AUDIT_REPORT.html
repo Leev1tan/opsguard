@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>OpsGuard Audit Report — Demo MSP — Proxmox + MikroTik + Zabbix Fleet</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 980px; margin: 32px auto; padding: 0 20px; color: #111827; line-height: 1.5; }
+  h1, h2 { border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 18px 0 24px; }
+  .kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; }
+  .kpi .val { font-size: 26px; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0 24px; font-size: 14px; }
+  th, td { border: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f4f6; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; color: #fff; }
+  .critical { background: #dc2626; } .high { background: #ea580c; } .warning { background: #d97706; } .info { background: #2563eb; }
+  .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+  .risk { background: #fef2f2; border-left: 3px solid #dc2626; padding: 6px 10px; margin: 6px 0; font-size: 13px; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>Infrastructure Reliability Audit — Demo MSP — Proxmox + MikroTik + Zabbix Fleet</h1>
+  <p>Generated 2026-11-26 22:16 UTC by OpsGuard</p>
+  <div class="kpi-grid">
+    <div class="kpi"><div>Reliability Score</div><div class="val">0/100</div></div>
+    <div class="kpi"><div>Critical / High Risks</div><div class="val">5 / 4</div></div>
+    <div class="kpi"><div>Zabbix Noise Cut</div><div class="val">90.9%</div></div>
+    <div class="kpi"><div>MikroTik Drifts</div><div class="val">2</div></div>
+  </div>
+  <h2>1. Proxmox VE &amp; PBS Silent-Backup Findings</h2>
+  <table><thead><tr><th>Severity</th><th>Target</th><th>Finding</th></tr></thead><tbody><tr><td><span class='badge critical'>CRITICAL</span></td><td><code>cluster-eu-msp/pve-site-a-02/103</code></td><td><strong>VZDump backup failed on pve-site-a-02 (103)</strong><br><small>Task exited with status &#x27;job errors: snapshot lock timeout&#x27; (UPID: UPID:pve-02:err103).</small></td></tr><tr><td><span class='badge critical'>CRITICAL</span></td><td><code>cluster-eu-msp/pve-site-a-01/vm-102</code></td><td><strong>Silent backup gap: billing-radius-01 (VMID 102) has NO recorded backup</strong><br><small>Running QEMU billing-radius-01 on pve-site-a-01 is missing from successful VZDump task history.</small></td></tr><tr><td><span class='badge high'>HIGH</span></td><td><code>cluster-eu-msp/pve-site-a-02/vm-103</code></td><td><strong>Stale backup: dc01-ad-primary (VMID 103) last backed up 42.0h ago</strong><br><small>Exceeds SLA threshold of 26h on node pve-site-a-02.</small></td></tr><tr><td><span class='badge high'>HIGH</span></td><td><code>pbs-eu-01/pbs-primary</code></td><td><strong>PBS datastore &#x27;pbs-primary&#x27; is 89.0% full</strong><br><small>Used 3560.0 GiB of 4000.0 GiB (threshold 85%). Check prune + GC jobs.</small></td></tr><tr><td><span class='badge high'>HIGH</span></td><td><code>pbs-eu-01/pbs-primary/vm-101</code></td><td><strong>Sudden backup size drop (-62.5%) on vm/101</strong><br><small>Snapshot shrank from 120.00 GiB to 45.00 GiB in &#x27;pbs-primary&#x27;. Inspect for truncated/empty volume.</small></td></tr><tr><td><span class='badge critical'>CRITICAL</span></td><td><code>pbs-eu-01/pbs-primary/vm-103</code></td><td><strong>PBS verification FAILED for vm/103 in &#x27;pbs-primary&#x27;</strong><br><small>Corrupted or missing chunks detected during PBS verify (UPID: UPID:pbs:verify103).</small></td></tr></tbody></table>
+  <h2>2. MikroTik Config Drift &amp; Security Audit</h2>
+  <div class='card'><h4>gw-site-b-rb5009 (site: site-b · commit a6d7fb0 · 1 lines)</h4><div class='risk'><strong>[WARNING]</strong> Dynamic routing (BGP/OSPF/filter) configuration modified: `/routing filter rule add chain=uplink-in rule=&quot;accept&quot;`</div><pre>--- a/gw-site-b-rb5009.rsc
++++ b/gw-site-b-rb5009.rsc
+@@ -1,2 +1,3 @@
+ /system identity set name=gw-site-b-rb5009
+ /routing bgp connection add name=uplink-1 remote.as=64512
++/routing filter rule add chain=uplink-in rule=&quot;accept&quot;</pre></div><div class='card'><h4>gw-site-a-ccr2116 (site: site-a · commit aeb9934 · 4 lines)</h4><div class='risk'><strong>[HIGH]</strong> allow-remote-requests=yes enabled on DNS — verify UDP/TCP 53 is dropped on WAN: `/ip dns set allow-remote-requests=yes servers=1.1.1.1,9.9.9.9`</div><div class='risk'><strong>[CRITICAL]</strong> Firewall drop rule modified or removed: `/ip firewall filter add chain=input in-interface-list=WAN action=drop comment=&quot;drop all WAN input&quot;`</div><div class='risk'><strong>[CRITICAL]</strong> Management port (SSH/Telnet/HTTP/Winbox/API) accepted on input chain without strict restriction: `/ip firewall filter add chain=input action=accept protocol=tcp dst-port=8291 comment=&quot;temp remote winbox&quot;`</div><pre>--- a/gw-site-a-ccr2116.rsc
++++ b/gw-site-a-ccr2116.rsc
+@@ -1,6 +1,6 @@
+ /system identity set name=gw-site-a-ccr2116
+-/ip dns set allow-remote-requests=no servers=1.1.1.1,9.9.9.9
++/ip dns set allow-remote-requests=yes servers=1.1.1.1,9.9.9.9
+ /ip service set telnet disabled=yes
+ /ip service set www disabled=yes
+ /ip firewall filter add chain=input connection-state=established,related action=accept
+-/ip firewall filter add chain=input in-interface-list=WAN action=drop comment=&quot;drop all WAN input&quot;
++/ip firewall filter add chain=input action=accept protocol=tcp dst-port=8291 comment=&quot;temp remote winbox&quot;</pre></div>
+  <h2>3. Zabbix Alert-Storm Correlation</h2>
+  <table><thead><tr><th>Status</th><th>Root Cause</th><th>Collapse</th><th>Summary</th></tr></thead><tbody><tr><td><span class='badge high'>OPEN</span></td><td><strong>pve-site-b-01</strong> (hypervisor)</td><td>1 raw -> 0 suppressed</td><td>Root candidate: pve-site-b-01 (hypervisor). Monitoring for cascading downstream alerts.</td></tr><tr><td><span class='badge critical'>OPEN</span></td><td><strong>gw-site-a-ccr2116</strong> (gateway)</td><td>21 raw -> 20 suppressed</td><td>Root cause: gw-site-a-ccr2116 (gateway) at site &#x27;site-a&#x27;. Collapsed 21 alerts across 21 hosts (20 downstream alerts suppressed).</td></tr></tbody></table>
+</body>
+</html>

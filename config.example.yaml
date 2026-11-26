@@ -1,0 +1,80 @@
+# OpsGuard Configuration Example
+# Copy to config.yaml and set secrets via environment variables (never commit real tokens).
+
+client_name: "Acme MSP — Production Fleet"
+data_dir: "./data"
+poll_interval_seconds: 300
+storm_window_seconds: 30
+
+server:
+  host: "127.0.0.1"
+  port: 8090
+  webhook_secret: "${OPSGUARD_WEBHOOK_SECRET:-}"
+
+proxmox:
+  - name: "pve-cluster-eu"
+    url: "https://10.10.0.11:8006"
+    token_id: "opsguard@pve!readonly"
+    token_secret: "${PVE_TOKEN_SECRET}"
+    verify_ssl: false
+    max_backup_age_hours: 26
+    size_drop_alert_pct: 40.0
+    exclude_vmids:
+      - "9000"  # cloud-init template
+
+pbs:
+  - name: "pbs-eu-01"
+    url: "https://10.10.0.20:8007"
+    token_id: "opsguard@pbs!readonly"
+    token_secret: "${PBS_TOKEN_SECRET}"
+    datastores:
+      - "pbs-primary"
+    verify_ssl: false
+    max_usage_pct: 85.0
+    max_unverified_hours: 168
+
+mikrotik:
+  - name: "gw-site-a-ccr2116"
+    host: "10.10.0.1"
+    method: "rest"           # "rest" (RouterOS v7) or "ssh" (v6/v7)
+    port: 443
+    use_ssl: true
+    verify_ssl: false
+    username: "opsguard-ro"
+    password: "${MIKROTIK_PASS}"
+    site: "site-a"
+  - name: "gw-site-b-rb5009"
+    host: "10.20.0.1"
+    method: "ssh"
+    port: 22
+    username: "opsguard-ro"
+    ssh_key_path: "/etc/opsguard/id_ed25519"
+    site: "site-b"
+
+# Optional explicit parent-child topology for Zabbix alert-storm correlation.
+# Even without this map, OpsGuard correlates hosts by Zabbix `site` / `parent` / `role` tags.
+topology:
+  - host: "gw-site-a-ccr2116"
+    site: "site-a"
+    role: "gateway"
+    parent: ""
+  - host: "sw-site-a-crs326"
+    site: "site-a"
+    role: "switch"
+    parent: "gw-site-a-ccr2116"
+  - host: "pve-site-a-01"
+    site: "site-a"
+    role: "hypervisor"
+    parent: "sw-site-a-crs326"
+  - host: "vm-site-a-101"
+    site: "site-a"
+    role: "workload"
+    parent: "pve-site-a-01"
+
+notifier:
+  min_severity: "warning"
+  telegram_bot_token: "${TELEGRAM_BOT_TOKEN:-}"
+  telegram_chat_id: "${TELEGRAM_CHAT_ID:-}"
+  slack_webhook_url: "${SLACK_WEBHOOK_URL:-}"
+  discord_webhook_url: "${DISCORD_WEBHOOK_URL:-}"
+  generic_webhook_url: "${OPSGUARD_GENERIC_WEBHOOK:-}"

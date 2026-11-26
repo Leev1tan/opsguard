@@ -1,0 +1,87 @@
+zabbix_export:
+  version: '7.0'
+  media_types:
+    - name: 'OpsGuard Storm Correlator'
+      type: WEBHOOK
+      parameters:
+        - name: ALERT_MESSAGE
+          value: '{ALERT.MESSAGE}'
+        - name: ALERT_SUBJECT
+          value: '{ALERT.SUBJECT}'
+        - name: EVENT_ID
+          value: '{EVENT.ID}'
+        - name: EVENT_NSEVERITY
+          value: '{EVENT.NSEVERITY}'
+        - name: EVENT_SEVERITY
+          value: '{EVENT.SEVERITY}'
+        - name: EVENT_STATUS
+          value: '{EVENT.STATUS}'
+        - name: EVENT_TAGS
+          value: '{EVENT.TAGSJSON}'
+        - name: HOST_IP
+          value: '{HOST.IP}'
+        - name: HOST_NAME
+          value: '{HOST.NAME}'
+        - name: OPSGUARD_TOKEN
+          value: ''
+        - name: OPSGUARD_URL
+          value: 'http://127.0.0.1:8090/webhook/zabbix'
+      script: |
+        try {
+            var params = JSON.parse(value);
+            var req = new HttpRequest();
+            req.addHeader('Content-Type: application/json');
+            req.addHeader('Accept: application/json');
+            if (params.OPSGUARD_TOKEN) {
+                req.addHeader('Authorization: Bearer ' + params.OPSGUARD_TOKEN);
+            }
+
+            var tags = [];
+            if (params.EVENT_TAGS) {
+                try {
+                    tags = JSON.parse(params.EVENT_TAGS);
+                } catch (e) {
+                    tags = [];
+                }
+            }
+
+            var payload = {
+                event_id: params.EVENT_ID,
+                status: params.EVENT_STATUS,
+                severity: params.EVENT_SEVERITY,
+                nseverity: parseInt(params.EVENT_NSEVERITY || '2', 10),
+                host: params.HOST_NAME,
+                ip: params.HOST_IP,
+                subject: params.ALERT_SUBJECT,
+                message: params.ALERT_MESSAGE,
+                tags: tags
+            };
+
+            var resp = req.post(params.OPSGUARD_URL, JSON.stringify(payload));
+            var code = req.getStatus();
+            if (code < 200 || code >= 300) {
+                throw 'OpsGuard returned HTTP ' + code + ': ' + resp;
+            }
+            return 'OK';
+        } catch (error) {
+            Zabbix.log(3, '[OpsGuard Webhook] Failed: ' + error);
+            throw 'OpsGuard webhook failed: ' + error;
+        }
+      message_templates:
+        - event_source: TRIGGERS
+          operation_mode: PROBLEM
+          subject: '{EVENT.NAME}'
+          message: |
+            Problem started at {EVENT.TIME} on {EVENT.DATE}
+            Host: {HOST.NAME} ({HOST.IP})
+            Severity: {EVENT.SEVERITY}
+            Operational data: {EVENT.OPDATA}
+            Event ID: {EVENT.ID}
+        - event_source: TRIGGERS
+          operation_mode: RECOVERY
+          subject: 'RESOLVED: {EVENT.NAME}'
+          message: |
+            Problem resolved at {EVENT.RECOVERY.TIME} on {EVENT.RECOVERY.DATE}
+            Host: {HOST.NAME} ({HOST.IP})
+            Duration: {EVENT.DURATION}
+            Event ID: {EVENT.ID}
