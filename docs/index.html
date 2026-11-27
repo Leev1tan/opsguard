@@ -3,326 +3,678 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>OpsGuard — Self-Hosted Reliability Watchdog for Proxmox, MikroTik &amp; Zabbix</title>
-<meta name="description" content="Open-source reliability guard catching silent Proxmox VE/PBS/Ceph failures, MikroTik RouterOS config drift &amp; security regressions, and Zabbix 7.0 alert storms." />
+<title>OpsGuard — Self-Hosted Watchdog for Proxmox, MikroTik, and Zabbix</title>
+<meta name="description" content="Open-source 25 MB self-hosted watchdog for Proxmox VE/PBS/Ceph backup gaps, MikroTik RouterOS Git config drift, Zabbix 7.0 alert storms, and cron heartbeats." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://leev1tan.github.io/opsguard/" />
-<meta property="og:title" content="OpsGuard — Self-Hosted Reliability Watchdog for Proxmox, MikroTik &amp; Zabbix" />
-<meta property="og:description" content="Open-source watchdog for Proxmox VE/PBS/Ceph backup &amp; health gaps, MikroTik RouterOS Git config drift, and Zabbix 7.0 alert-storm correlation (90.9% noise cut)." />
+<meta property="og:title" content="OpsGuard — Self-Hosted Watchdog for Proxmox, MikroTik, and Zabbix" />
+<meta property="og:description" content="Catch silent Proxmox VE/PBS/Ceph failures, MikroTik RouterOS config drift, and Zabbix 7.0 alert storms with read-only access." />
 <meta property="og:image" content="https://leev1tan.github.io/opsguard/screenshots/dashboard.png" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="OpsGuard — Proxmox, MikroTik &amp; Zabbix Reliability Watchdog" />
-<meta name="twitter:description" content="Catch silent PBS backup gaps, Ceph slow OSDs, MikroTik config drift, and Zabbix alert storms — self-hosted &amp; open source." />
+<meta name="twitter:title" content="OpsGuard — Self-Hosted Watchdog for Proxmox, MikroTik, and Zabbix" />
+<meta name="twitter:description" content="A 25 MB self-hosted watchdog for Proxmox VE/PBS backups, MikroTik config drift, and Zabbix 7.0 alert storms." />
 <meta name="twitter:image" content="https://leev1tan.github.io/opsguard/screenshots/dashboard.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --bg: #0b0f17;
-    --surface: #111827;
-    --surface-2: #0f1623;
-    --border: #1f2937;
-    --text: #e5e7eb;
-    --muted: #9ca3af;
-    --accent: #38bdf8;
-    --accent-dark: #0284c7;
-    --green: #22c55e;
-    --red: #ef4444;
-    --orange: #f97316;
+    --cobalt: #102b9e;
+    --cobalt-deep: #0b1e72;
+    --cobalt-ink: #f5f8ff;
+    --cobalt-muted: #c2d1ff;
+    --cobalt-line: #2b49c4;
+
+    --navy-950: #0a1438;
+    --navy-900: #0f1d4d;
+    --navy-800: #162866;
+    --navy-line: #233a85;
+
+    --silver: #eceff4;
+    --silver-code: #dce2ec;
+    --silver-line: #c4cedd;
+    --silver-ink: #0d1629;
+    --silver-muted: #46536b;
+
+    --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    --text-h2: 1.75rem;
+    --text-body: 1rem;
+    --text-sm: 0.875rem;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
+
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body {
     margin: 0;
-    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: radial-gradient(1200px 600px at 50% -150px, rgba(56, 189, 248, 0.14), transparent 70%), var(--bg);
-    color: var(--text);
+    background: var(--cobalt);
+    color: var(--cobalt-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
     line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
   }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 22px; }
 
-  nav {
-    position: sticky; top: 0; z-index: 20;
-    backdrop-filter: blur(12px);
-    background: rgba(11, 15, 23, 0.82);
-    border-bottom: 1px solid var(--border);
+  a { color: inherit; text-decoration: none; }
+  code, pre { font-family: var(--font-mono); }
+
+  .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* Header */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(16, 43, 158, 0.9);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid transparent;
+    transition: border-color 180ms var(--ease), background-color 180ms var(--ease);
+  }
+  header.scrolled {
+    background: rgba(11, 24, 72, 0.96);
+    border-bottom-color: var(--navy-line);
   }
   .nav-inner {
-    display: flex; align-items: center; justify-content: space-between;
-    height: 64px; gap: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+    gap: 20px;
   }
-  .brand { font-weight: 800; font-size: 18px; color: #fff; letter-spacing: 0.2px; display: flex; align-items: center; gap: 10px; }
-  .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }
-  .nav-links { display: flex; align-items: center; gap: 20px; font-size: 14px; }
-  .nav-links a { color: var(--muted); }
-  .nav-links a:hover { color: #fff; text-decoration: none; }
-
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    padding: 11px 20px; border-radius: 8px; font-weight: 600; font-size: 14px;
-    border: 1px solid #334155; background: #1e293b; color: #fff;
-    transition: transform .12s ease, border-color .15s ease, background .15s ease;
-    cursor: pointer; text-decoration: none !important;
+  .brand {
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--cobalt-ink);
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
   }
-  .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
-  .btn.primary { background: var(--accent-dark); border-color: var(--accent-dark); }
-  .btn.primary:hover { background: #0369a1; border-color: var(--accent); }
-  .btn.emerald { background: #15803d; border-color: #16a34a; }
-  .btn.emerald:hover { background: #166534; border-color: #4ade80; }
-  .btn.sm { padding: 7px 14px; font-size: 13px; }
+  .brand-ver {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: 400;
+    color: var(--cobalt-muted);
+  }
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+  nav a {
+    color: var(--cobalt-muted);
+    transition: color 160ms var(--ease);
+  }
+  nav a:hover { color: #ffffff; }
 
-  .hero { padding: 76px 0 56px; text-align: center; }
-  .pill {
-    display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    background: rgba(56, 189, 248, 0.12); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3);
-    margin-bottom: 18px;
+  /* Hero */
+  .hero {
+    padding: 64px 0 40px;
+    text-align: center;
+    background: var(--cobalt);
   }
   .hero h1 {
-    margin: 0 auto 18px; max-width: 860px; font-size: clamp(32px, 5vw, 52px);
-    line-height: 1.12; letter-spacing: -0.02em; color: #fff;
+    margin: 0 auto 20px;
+    max-width: 18ch;
+    font-size: clamp(2.65rem, 6vw, 4.75rem);
+    font-weight: 700;
+    line-height: 0.99;
+    letter-spacing: -0.04em;
+    color: #ffffff;
   }
-  .hero p {
-    margin: 0 auto 28px; max-width: 720px; font-size: 17px; color: var(--muted);
+  .hero-sub {
+    margin: 0 auto 28px;
+    max-width: 52ch;
+    font-size: var(--text-body);
+    color: var(--cobalt-muted);
   }
-  .hero-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 28px; }
-  .meta-strip {
-    display: flex; flex-wrap: wrap; justify-content: center; gap: 22px;
-    font-size: 13px; color: var(--muted);
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 13px 24px;
+    border-radius: 6px;
+    background: #ffffff;
+    color: var(--cobalt);
+    font-size: var(--text-body);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    transition: background-color 160ms var(--ease), transform 160ms var(--ease);
   }
-  .meta-strip span strong { color: #e5e7eb; }
-
-  section { padding: 54px 0; }
-  .sec-head { text-align: center; max-width: 720px; margin: 0 auto 36px; }
-  .sec-head h2 { margin: 0 0 10px; font-size: 28px; color: #fff; }
-  .sec-head p { margin: 0; color: var(--muted); font-size: 15px; }
-
-  .cards-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-  @media (max-width: 860px) { .cards-3 { grid-template-columns: 1fr; } .nav-links .hide-sm { display: none; } }
-  .card {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px;
+  .btn-primary:hover {
+    background: #e5ecff;
+    transform: translateY(-1px);
   }
-  .card-tag {
-    display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
-    padding: 3px 8px; border-radius: 4px; margin-bottom: 12px;
-  }
-  .tag-red { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.32); }
-  .tag-orange { background: rgba(249, 115, 22, 0.16); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.32); }
-  .tag-blue { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
-  .card h3 { margin: 0 0 10px; font-size: 18px; color: #fff; }
-  .card p, .card li { color: var(--muted); font-size: 14px; }
-  .card ul { margin: 10px 0 0; padding-left: 18px; }
-  .card li { margin-bottom: 6px; }
-
-  .shot {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-    overflow: hidden; margin-bottom: 24px;
-  }
-  .shot-bar {
-    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
-    padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--surface-2);
-  }
-  .shot-bar strong { color: #fff; font-size: 15px; }
-  .shot-bar span { color: var(--muted); font-size: 13px; }
-  .shot img { display: block; width: 100%; height: auto; }
-
-  .pricing .card { display: flex; flex-direction: column; }
-  .pricing .card.featured {
-    border-color: var(--accent-dark);
-    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25), 0 16px 40px rgba(2, 132, 199, 0.15);
-  }
-  .price { font-size: 34px; font-weight: 800; color: #fff; margin: 8px 0 4px; }
-  .price small { font-size: 14px; font-weight: 500; color: var(--muted); }
-  .pricing ul { flex: 1; margin-bottom: 20px; }
-
-  pre.code {
-    background: #070b11; border: 1px solid var(--border); border-radius: 10px;
-    padding: 18px 20px; overflow-x: auto; font-size: 13px; color: #cbd5e1;
-    max-width: 760px; margin: 0 auto;
+  .btn-primary:focus-visible,
+  .tab-item:focus-visible,
+  .copy-btn:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
   }
 
+  /* Interactive Stage */
+  .stage-section {
+    padding: 12px 0 76px;
+    background: var(--cobalt);
+  }
+  .stage {
+    background: var(--navy-900);
+    border: 1px solid var(--cobalt-line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .stage-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 18px;
+    background: var(--cobalt-deep);
+    border-bottom: 1px solid var(--cobalt-line);
+  }
+  .segmented {
+    display: inline-flex;
+    background: var(--navy-950);
+    border: 1px solid var(--cobalt-line);
+    border-radius: 6px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .tab-item {
+    border: 0;
+    background: transparent;
+    color: var(--cobalt-muted);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 160ms var(--ease), color 160ms var(--ease);
+  }
+  .tab-item:hover { color: #ffffff; }
+  .tab-item[aria-selected="true"] {
+    background: #ffffff;
+    color: var(--cobalt);
+    font-weight: 600;
+  }
+  .stage-caption {
+    font-size: var(--text-sm);
+    color: var(--cobalt-muted);
+  }
+  .stage-frame {
+    background: #0b0f17;
+    position: relative;
+    max-height: 640px;
+    overflow-y: auto;
+  }
+  .stage-frame img {
+    display: block;
+    width: 100%;
+    height: auto;
+    transition: opacity 180ms var(--ease);
+  }
+  .stage-frame img[hidden] { display: none; }
+
+  /* Sections */
+  section.block {
+    padding: 68px 0;
+    background: var(--navy-950);
+    color: var(--cobalt-ink);
+    border-top: 1px solid var(--navy-line);
+  }
+  section.paper-block {
+    background: var(--silver);
+    color: var(--silver-ink);
+    border-top: 1px solid var(--cobalt-line);
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: var(--text-h2);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+  }
+  .section-intro {
+    margin: 0 0 40px;
+    max-width: 58ch;
+    font-size: var(--text-body);
+    color: var(--cobalt-muted);
+  }
+  .paper-block .section-intro {
+    color: var(--silver-muted);
+  }
+
+  /* Editorial Ruled Capability List (on Cool Silver Sheet) */
+  .cap-list {
+    border-top: 1px solid var(--silver-line);
+  }
+  .cap-row {
+    display: grid;
+    grid-template-columns: minmax(240px, 0.9fr) minmax(0, 1.35fr);
+    gap: 32px;
+    padding: 28px 0;
+    border-bottom: 1px solid var(--silver-line);
+    align-items: start;
+  }
+  .cap-title h3 {
+    margin: 0 0 6px;
+    font-size: var(--text-body);
+    font-weight: 600;
+    color: var(--silver-ink);
+  }
+  .cap-scope {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    color: var(--cobalt);
+    font-weight: 500;
+  }
+  .cap-detail p {
+    margin: 0 0 12px;
+    max-width: 62ch;
+    color: var(--silver-ink);
+  }
+  .cap-detail ul {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--silver-muted);
+    max-width: 62ch;
+  }
+  .cap-detail li { margin-bottom: 6px; }
+  .cap-detail li:last-child { margin-bottom: 0; }
+  .cap-detail code {
+    font-size: var(--text-sm);
+    background: var(--silver-code);
+    color: var(--silver-ink);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  /* Install & Security Workbench (Deep Blueprint Ink) */
+  .workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr);
+    gap: 36px;
+    align-items: start;
+  }
+  .terminal {
+    background: var(--navy-900);
+    border: 1px solid var(--navy-line);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .terminal-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--navy-800);
+    border-bottom: 1px solid var(--navy-line);
+  }
+  .copy-btn {
+    border: 1px solid var(--cobalt-line);
+    background: transparent;
+    color: var(--cobalt-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: border-color 160ms var(--ease), background-color 160ms var(--ease);
+  }
+  .copy-btn:hover {
+    border-color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .terminal pre {
+    margin: 0;
+    padding: 20px;
+    overflow-x: auto;
+    font-size: var(--text-sm);
+    line-height: 1.65;
+    color: var(--cobalt-ink);
+  }
+  .terminal pre[hidden] { display: none; }
+
+  .spec-col h3 {
+    margin: 0 0 12px;
+    font-size: var(--text-body);
+    font-weight: 600;
+    color: #ffffff;
+  }
+  .spec-col ul {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--cobalt-muted);
+  }
+  .spec-col li { margin-bottom: 10px; }
+  .spec-col strong { color: #ffffff; font-weight: 600; }
+  .spec-col code {
+    font-size: var(--text-sm);
+    background: var(--navy-800);
+    color: #ffffff;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  /* Support Note */
+  .support-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+  .support-row p {
+    margin: 0;
+    max-width: 60ch;
+    color: var(--cobalt-muted);
+  }
+  .inline-link {
+    font-weight: 600;
+    color: #ffffff;
+    border-bottom: 1px solid var(--cobalt-muted);
+    padding-bottom: 1px;
+    transition: border-color 160ms var(--ease);
+  }
+  .inline-link:hover { border-bottom-color: #ffffff; }
+
+  /* Footer */
   footer {
-    border-top: 1px solid var(--border); padding: 34px 0 48px; margin-top: 32px;
-    color: var(--muted); font-size: 13px; text-align: center;
+    background: var(--navy-950);
+    border-top: 1px solid var(--navy-line);
+    padding: 28px 0 44px;
+    font-size: var(--text-sm);
+    color: var(--cobalt-muted);
+  }
+  .footer-inner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .footer-links {
+    display: flex;
+    gap: 20px;
+  }
+  .footer-links a {
+    color: var(--cobalt-muted);
+    transition: color 160ms var(--ease);
+  }
+  .footer-links a:hover { color: #ffffff; }
+
+  @media (max-width: 820px) {
+    .hero { padding: 44px 0 28px; }
+    .cap-row, .workbench { grid-template-columns: 1fr; gap: 16px; }
+    nav { gap: 16px; }
+    .hide-sm { display: none; }
+    section.block { padding: 48px 0; }
+    .stage-frame { max-height: 460px; }
+  }
+  @media (max-width: 480px) {
+    .tab-item { padding: 6px 10px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
   }
 </style>
 </head>
 <body>
-<nav>
+
+<header id="site-header">
   <div class="wrap nav-inner">
-    <a class="brand" href="#"><span class="brand-dot"></span> OpsGuard <span style="font-weight:500;color:#9ca3af;font-size:13px;">v0.2.0</span></a>
-    <div class="nav-links">
-      <a class="hide-sm" href="#problems">Problems Solved</a>
-      <a class="hide-sm" href="#screenshots">Screenshots</a>
-      <a class="hide-sm" href="#audit">72-Hour Audit</a>
+    <a class="brand" href="#">OpsGuard <span class="brand-ver">v0.3.1</span></a>
+    <nav aria-label="Primary">
+      <a class="hide-sm" href="#capabilities">Capabilities</a>
+      <a class="hide-sm" href="#install">Install</a>
+      <a href="https://opsguard-demo.k3s.ksm.in.ua" target="_blank" rel="noopener">Live demo</a>
       <a href="https://github.com/Leev1tan/opsguard" target="_blank" rel="noopener">GitHub</a>
-      <a class="btn primary sm" href="https://opsguard-demo.k3s.ksm.in.ua" target="_blank" rel="noopener">Try Live Demo</a>
-    </div>
+    </nav>
   </div>
-</nav>
+</header>
 
 <main>
   <section class="hero">
     <div class="wrap">
-      <div class="pill">Open-Source MIT &middot; Self-Hosted &middot; ~25 MB RAM &middot; Read-Only API Access</div>
-      <h1>Make Proxmox VE/PBS, MikroTik &amp; Zabbix Infrastructure Boring and Reliable</h1>
-      <p>
-        OpsGuard catches silent Proxmox/PBS/Ceph failures, tracks MikroTik RouterOS config drift &amp; WAN security regressions in Git, and collapses Zabbix 7.0 alert storms into single root-cause incidents &mdash; with zero per-device SaaS licensing.
+      <h1>Catch silent infrastructure failures before your users do.</h1>
+      <p class="hero-sub">
+        A 25 MB self-hosted watchdog for Proxmox VE/PBS backups, MikroTik RouterOS config drift, and Zabbix 7.0 alert storms.
       </p>
-      <div class="hero-cta">
-        <a class="btn primary" href="https://opsguard-demo.k3s.ksm.in.ua" target="_blank" rel="noopener">Try Live Interactive Demo &rarr;</a>
-        <a class="btn emerald" href="https://www.upwork.com/services/product/development-it-a-72-hour-proxmox-ve-pbs-mikrotik-zabbix-reliability-audit-2126088223291233487" target="_blank" rel="noopener">Book a 72-Hour Reliability Audit</a>
-        <a class="btn" href="https://github.com/Leev1tan/opsguard" target="_blank" rel="noopener">Star on GitHub</a>
-      </div>
-      <div class="meta-strip">
-        <span><strong>90%+</strong> Zabbix alert-storm noise cut</span>
-        <span><strong>Read-only</strong> PVEAuditor / PBS Audit / RouterOS RO</span>
-        <span><strong>1-Click</strong> HTML &amp; Markdown client audit reports</span>
-      </div>
+      <a class="btn-primary" href="https://opsguard-demo.k3s.ksm.in.ua" target="_blank" rel="noopener">Open live demo</a>
     </div>
   </section>
 
-  <section id="problems">
+  <section class="stage-section" aria-label="Product screenshots">
     <div class="wrap">
-      <div class="sec-head">
-        <h2>Three Blind Spots Every Proxmox + MikroTik + Zabbix Team Hits</h2>
-        <p>Standard templates tell you CPU is 14% while a VM hasn't backed up in a week, a WAN firewall drop rule was removed, and one gateway reboot fires 21 downstream alerts.</p>
-      </div>
-      <div class="cards-3">
-        <div class="card">
-          <span class="card-tag tag-red">Proxmox VE / PBS / Ceph</span>
-          <h3>Silent Backup &amp; Storage Failures</h3>
-          <ul>
-            <li>Running VMs/LXCs silently omitted from VZDump backup jobs</li>
-            <li>Stale or failed PBS verification runs &amp; &gt;40% backup size drops</li>
-            <li>PBS datastores crossing 85% without prune/GC</li>
-            <li>Ceph BlueStore slow OSD latency (&ge;60ms/100ms), host swap/iowait pressure, hung VMs &amp; NTP skew</li>
-          </ul>
+      <div class="stage">
+        <div class="stage-bar">
+          <div class="segmented" role="tablist" aria-label="Screenshot views">
+            <button class="tab-item" role="tab" aria-selected="true" data-shot="dashboard" type="button">Dashboard</button>
+            <button class="tab-item" role="tab" aria-selected="false" data-shot="mikrotik" type="button">MikroTik diff</button>
+            <button class="tab-item" role="tab" aria-selected="false" data-shot="audit" type="button">Audit report</button>
+          </div>
+          <span class="stage-caption" id="shot-caption">Proxmox, PBS, Ceph, and Zabbix correlation (90.9% alert reduction in demo)</span>
         </div>
-        <div class="card">
-          <span class="card-tag tag-orange">MikroTik RouterOS v6 / v7</span>
-          <h3>Config Drift &amp; Runtime Traps</h3>
-          <ul>
-            <li>Git-backed <code>/export terse</code> with volatile timestamps stripped (zero false diffs)</li>
-            <li>Auto-flags WAN Winbox 8291/SSH exposure, open DNS resolvers, removed WAN drop rules &amp; BGP/OSPF edits</li>
-            <li>Runtime health checks for conntrack table exhaustion, single-core RSS CPU pinning &amp; unset clocks</li>
-          </ul>
-        </div>
-        <div class="card">
-          <span class="card-tag tag-blue">Zabbix 7.0 Webhook</span>
-          <h3>Alert-Storm Correlation</h3>
-          <ul>
-            <li>Ready-to-import Zabbix 7.0 Webhook Media Type (<code>opsguard_mediatype.yaml</code>)</li>
-            <li>Collapses 20&ndash;40 downstream VM/switch alerts into 1 upstream gateway root-cause incident</li>
-            <li>Split SNMP/exporter vs ICMP guard prevents blocked exporters from faking site-wide outages</li>
-          </ul>
+        <div class="stage-frame">
+          <img id="img-dashboard" src="screenshots/dashboard.png" alt="OpsGuard dashboard showing Proxmox, PBS, Ceph findings and Zabbix incident correlation" />
+          <img id="img-mikrotik" src="screenshots/mikrotik-diff.png" alt="OpsGuard MikroTik RouterOS unified diff flagging WAN Winbox exposure and open DNS" hidden />
+          <img id="img-audit" src="screenshots/audit-report.png" alt="OpsGuard standalone HTML infrastructure reliability audit report" hidden />
         </div>
       </div>
     </div>
   </section>
 
-  <section id="screenshots">
+  <section class="block paper-block" id="capabilities">
     <div class="wrap">
-      <div class="sec-head">
-        <h2>Live Output From OpsGuard v0.2.0</h2>
-        <p>Captured directly from the <a href="https://opsguard-demo.k3s.ksm.in.ua" target="_blank" rel="noopener">live k3s demo instance</a> (simulated MSP fleet).</p>
-      </div>
+      <h2>What OpsGuard catches automatically</h2>
+      <p class="section-intro">
+        Standard monitoring tells you CPU is 14% while a VM misses backups for a week, a temporary firewall rule stays open on WAN, and one gateway reboot fires twenty downstream alerts.
+      </p>
 
-      <div class="shot">
-        <div class="shot-bar">
-          <strong>1. Operational Dashboard</strong>
-          <span>Proxmox/PBS/Ceph Watchdog + Zabbix Alert-Storm Correlator (90.9% noise cut)</span>
+      <div class="cap-list">
+        <div class="cap-row">
+          <div class="cap-title">
+            <h3>Verify backups and storage before restore day</h3>
+            <p class="cap-scope">Proxmox VE, PBS, Ceph</p>
+          </div>
+          <div class="cap-detail">
+            <p>Polls cluster tasks, datastore metrics, and node runtime status using read-only API tokens.</p>
+            <ul>
+              <li>Flags running VMs and containers missing from VZDump schedules or failing PBS verification.</li>
+              <li>Alerts on backup size drops over 40% and PBS datastores passing 85% capacity.</li>
+              <li>Catches slow Ceph BlueStore OSDs, host swap pressure, high I/O wait, and wedged guest agents.</li>
+            </ul>
+          </div>
         </div>
-        <img src="screenshots/dashboard.png" alt="OpsGuard v0.2.0 Dashboard showing Proxmox, PBS, Ceph, and Zabbix storm correlation" loading="lazy" />
-      </div>
 
-      <div class="shot">
-        <div class="shot-bar">
-          <strong>2. MikroTik RouterOS Config Drift &amp; Security Audit</strong>
-          <span>Colored unified diffs automatically flagging WAN Winbox 8291, dropped WAN rule &amp; open DNS</span>
+        <div class="cap-row">
+          <div class="cap-title">
+            <h3>Track RouterOS changes in Git without noise</h3>
+            <p class="cap-scope">MikroTik RouterOS v6 / v7</p>
+          </div>
+          <div class="cap-detail">
+            <p>Strips volatile timestamps and serial comments from <code>/export terse</code> before committing diffs.</p>
+            <ul>
+              <li>Flags WAN Winbox (8291) or SSH exposure, open DNS resolvers, and removed input drop rules.</li>
+              <li>Highlights BGP and OSPF routing filter edits with colored unified diffs.</li>
+              <li>Checks live conntrack table exhaustion, single-core RSS CPU pinning, and clock drift.</li>
+            </ul>
+          </div>
         </div>
-        <img src="screenshots/mikrotik-diff.png" alt="OpsGuard MikroTik RouterOS colored unified diff catching WAN Winbox 8291 and open DNS" loading="lazy" />
-      </div>
 
-      <div class="shot">
-        <div class="shot-bar">
-          <strong>3. Client-Ready HTML Infrastructure Reliability Audit Report</strong>
-          <span>Print-to-PDF executive report exported from <code>/api/audit-report?format=html</code></span>
+        <div class="cap-row">
+          <div class="cap-title">
+            <h3>Collapse cascading outages into one incident</h3>
+            <p class="cap-scope">Zabbix 7.0 webhook</p>
+          </div>
+          <div class="cap-detail">
+            <p>Ships with an importable <code>opsguard_mediatype.yaml</code> webhook for Zabbix 7.0.</p>
+            <ul>
+              <li>Groups downstream VM and switch storms under their upstream gateway or hypervisor root cause.</li>
+              <li>Separates SNMP or exporter timeouts from ICMP reachability so blocked agents do not fake site outages.</li>
+            </ul>
+          </div>
         </div>
-        <img src="screenshots/audit-report.png" alt="OpsGuard HTML Infrastructure Reliability Audit Report" loading="lazy" />
+
+        <div class="cap-row">
+          <div class="cap-title">
+            <h3>Detect wedged jobs and export metrics</h3>
+            <p class="cap-scope">Heartbeats, Prometheus, reports</p>
+          </div>
+          <div class="cap-detail">
+            <p>Monitors cron jobs and polling loops that stay alive as processes while silently stopping work.</p>
+            <ul>
+              <li>Allowlisted <code>POST /api/heartbeat/&lt;name&gt;</code> dead-man's-switch with constant-time token verification.</li>
+              <li>Native Prometheus <code>GET /metrics</code> endpoint and print-ready HTML or Markdown audit exports.</li>
+            </ul>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
-  <section id="quickstart">
+  <section class="block" id="install">
     <div class="wrap">
-      <div class="sec-head">
-        <h2>Run the 10-Second Local Demo</h2>
-        <p>No hardware required. Inspect the simulated fleet locally or deploy via Docker Compose / systemd.</p>
-      </div>
-      <pre class="code">git clone https://github.com/Leev1tan/opsguard.git
+      <h2>Run the local demo in ten seconds</h2>
+      <p class="section-intro">
+        No cluster hardware needed to evaluate the UI, diff viewer, and report export. Deploy in production with read-only credentials.
+      </p>
+
+      <div class="workbench">
+        <div class="terminal">
+          <div class="terminal-bar">
+            <div class="segmented" role="tablist" aria-label="Install commands">
+              <button class="tab-item" role="tab" aria-selected="true" data-cmd="python" type="button">Python</button>
+              <button class="tab-item" role="tab" aria-selected="false" data-cmd="docker" type="button">Docker</button>
+              <button class="tab-item" role="tab" aria-selected="false" data-cmd="heartbeat" type="button">Heartbeat</button>
+            </div>
+            <button class="copy-btn" id="copy-cmd" type="button">Copy</button>
+          </div>
+          <pre id="cmd-python">git clone https://github.com/Leev1tan/opsguard.git
 cd opsguard
 pip install -r requirements.txt
 python3 -m opsguard demo --host 127.0.0.1 --port 8090
 # Open http://127.0.0.1:8090</pre>
+          <pre id="cmd-docker" hidden>git clone https://github.com/Leev1tan/opsguard.git
+cd opsguard
+cp config.example.yaml config.yaml
+docker compose up -d
+# Metrics at http://127.0.0.1:8090/metrics</pre>
+          <pre id="cmd-heartbeat" hidden># Ping from cron or a backup script after completion:
+curl -fsS -X POST \
+  -H "X-OpsGuard-Token: $OPSGUARD_WEBHOOK_SECRET" \
+  http://127.0.0.1:8090/api/heartbeat/pbs-nightly-gc</pre>
+        </div>
+
+        <div class="spec-col">
+          <h3>Read-only by design</h3>
+          <ul>
+            <li><strong>Least privilege:</strong> Uses <code>PVEAuditor</code>, PBS <code>Audit</code>, and read-only RouterOS SSH or REST accounts. Never writes to nodes or routers.</li>
+            <li><strong>Small footprint:</strong> Single Python process backed by SQLite (~25 MB RAM), no external database or SaaS license.</li>
+            <li><strong>Hardened webhooks:</strong> Constant-time <code>hmac.compare_digest</code> auth and strict heartbeat job allowlisting.</li>
+            <li><strong>Open source:</strong> MIT licensed at <a class="inline-link" href="https://github.com/Leev1tan/opsguard" target="_blank" rel="noopener">github.com/Leev1tan/opsguard</a>.</li>
+          </ul>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section id="audit" class="pricing">
+  <section class="block">
     <div class="wrap">
-      <div class="sec-head">
-        <h2>Need a Done-For-You 72-Hour Reliability Audit?</h2>
-        <p>Fixed-price scoped engagements for small MSPs, WISPs, and SMB IT teams &mdash; read-only audit access, zero surprise hourly bills, async-friendly delivery.</p>
-      </div>
-      <div class="cards-3">
-        <div class="card">
-          <span class="card-tag tag-blue">Starter &middot; 2 Days</span>
-          <h3>Read-Only Fleet Audit</h3>
-          <div class="price">$450 <small>fixed</small></div>
-          <ul>
-            <li>1 Proxmox VE/PBS cluster + up to 3 MikroTik routers</li>
-            <li>Zero production writes (read-only API/SSH credentials)</li>
-            <li>Full HTML/PDF Infrastructure Reliability Audit Report</li>
-            <li>Prioritized remediation checklist</li>
-          </ul>
-          <a class="btn" href="https://www.upwork.com/services/product/development-it-a-72-hour-proxmox-ve-pbs-mikrotik-zabbix-reliability-audit-2126088223291233487" target="_blank" rel="noopener">Request Starter Audit</a>
-        </div>
-        <div class="card featured">
-          <span class="card-tag tag-orange">Most Popular &middot; 3 Days</span>
-          <h3>Audit + OpsGuard Setup</h3>
-          <div class="price">$750 <small>fixed</small></div>
-          <ul>
-            <li>Everything in Starter Read-Only Audit</li>
-            <li>Self-hosted OpsGuard deployment (Docker or systemd)</li>
-            <li>Zabbix 7.0 webhook alert-storm correlator configured</li>
-            <li>MikroTik Git config-drift + Telegram/Slack alerts</li>
-            <li>30-minute recorded handover walkthrough</li>
-          </ul>
-          <a class="btn primary" href="https://www.upwork.com/services/product/development-it-a-72-hour-proxmox-ve-pbs-mikrotik-zabbix-reliability-audit-2126088223291233487" target="_blank" rel="noopener">Book 72-Hour Audit &rarr;</a>
-        </div>
-        <div class="card">
-          <span class="card-tag tag-red">Advanced &middot; 5 Days</span>
-          <h3>Audit + Hands-On Hardening</h3>
-          <div class="price">$1,400 <small>fixed</small></div>
-          <ul>
-            <li>Everything in Standard (up to 3 PVE nodes &amp; 10 routers)</li>
-            <li>Fix silent VZDump/PBS verify &amp; GC gaps + test restore</li>
-            <li>Harden MikroTik WAN firewalls in Safe Mode</li>
-            <li>Tune Zabbix trigger hysteresis &amp; proxy dependencies</li>
-          </ul>
-          <a class="btn" href="https://www.upwork.com/services/product/development-it-a-72-hour-proxmox-ve-pbs-mikrotik-zabbix-reliability-audit-2126088223291233487" target="_blank" rel="noopener">Request Advanced Scope</a>
-        </div>
+      <h2>Need a scoped fleet audit?</h2>
+      <div class="support-row">
+        <p>
+          OpsGuard is free and MIT-licensed. If you want a read-only 72-hour audit and self-hosted deployment for your Proxmox, MikroTik, or Zabbix environment, fixed-price engagements are available on Upwork.
+        </p>
+        <a class="inline-link" href="https://www.upwork.com/services/product/development-it-a-72-hour-proxmox-ve-pbs-mikrotik-zabbix-reliability-audit-2126088223291233487" target="_blank" rel="noopener">View audit scope on Upwork</a>
       </div>
     </div>
   </section>
 </main>
 
 <footer>
-  <div class="wrap">
-    OpsGuard &middot; MIT Licensed &middot; Maintained by Volodymyr Shabat &middot;
-    <a href="https://github.com/Leev1tan/opsguard" target="_blank" rel="noopener">GitHub</a> &middot;
-    <a href="https://opsguard-demo.k3s.ksm.in.ua" target="_blank" rel="noopener">Live Demo</a> &middot;
-    <a href="https://www.upwork.com/freelancers/~019d6e703c4638ba62" target="_blank" rel="noopener">Upwork</a>
+  <div class="wrap footer-inner">
+    <span>OpsGuard v0.3.1 · MIT License</span>
+    <div class="footer-links">
+      <a href="https://github.com/Leev1tan/opsguard" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/Leev1tan/opsguard/releases/tag/v0.3.1" target="_blank" rel="noopener">Releases</a>
+      <a href="https://opsguard-demo.k3s.ksm.in.ua" target="_blank" rel="noopener">Live demo</a>
+    </div>
   </div>
 </footer>
+
+<script>
+  const header = document.getElementById('site-header');
+  window.addEventListener('scroll', () => {
+    header.classList.toggle('scrolled', window.scrollY > 12);
+  }, { passive: true });
+
+  const shotCaptions = {
+    dashboard: 'Proxmox, PBS, Ceph, and Zabbix correlation (90.9% alert reduction in demo)',
+    mikrotik: 'Sanitized RouterOS /export diffs flagging WAN Winbox 8291 and open DNS',
+    audit: 'Standalone HTML and Markdown audit report exported from /api/audit-report'
+  };
+  document.querySelectorAll('[data-shot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.shot;
+      document.querySelectorAll('[data-shot]').forEach((b) => {
+        b.setAttribute('aria-selected', String(b === btn));
+      });
+      ['dashboard', 'mikrotik', 'audit'].forEach((id) => {
+        document.getElementById('img-' + id).hidden = id !== target;
+      });
+      document.getElementById('shot-caption').textContent = shotCaptions[target];
+    });
+  });
+
+  let activeCmd = 'python';
+  document.querySelectorAll('[data-cmd]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeCmd = btn.dataset.cmd;
+      document.querySelectorAll('[data-cmd]').forEach((b) => {
+        b.setAttribute('aria-selected', String(b === btn));
+      });
+      ['python', 'docker', 'heartbeat'].forEach((id) => {
+        document.getElementById('cmd-' + id).hidden = id !== activeCmd;
+      });
+    });
+  });
+
+  const copyBtn = document.getElementById('copy-cmd');
+  copyBtn.addEventListener('click', async () => {
+    const txt = document.getElementById('cmd-' + activeCmd).textContent;
+    try {
+      await navigator.clipboard.writeText(txt);
+      copyBtn.textContent = 'Copied';
+      setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1400);
+    } catch {
+      copyBtn.textContent = 'Select text';
+      setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1400);
+    }
+  });
+</script>
 </body>
 </html>
