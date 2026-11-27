@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import threading
@@ -207,6 +208,40 @@ def create_http_server(app: OpsGuardApp) -> ThreadingHTTPServer:
             if path == "/api/heartbeats":
                 self._send_json({"heartbeats": list(app.store.list_heartbeats().values())})
                 return
+            if path == "/metrics":
+                data = build_audit_data(app.store, app.cfg.client_name)
+                stats = data["storm_stats"]
+                sev = data["severity_counts"]
+                lines = [
+                    "# HELP opsguard_health_score Overall infrastructure reliability score (0-100)",
+                    "# TYPE opsguard_health_score gauge",
+                    f"opsguard_health_score {data['health_score']}",
+                    "# HELP opsguard_active_findings_total Active OpsGuard findings by severity",
+                    "# TYPE opsguard_active_findings_total gauge",
+                    f'opsguard_active_findings_total{{severity="critical"}} {sev["critical"]}',
+                    f'opsguard_active_findings_total{{severity="high"}} {sev["high"]}',
+                    f'opsguard_active_findings_total{{severity="warning"}} {sev["warning"]}',
+                    "# HELP opsguard_mikrotik_drifts_total Recorded MikroTik configuration drifts",
+                    "# TYPE opsguard_mikrotik_drifts_total gauge",
+                    f"opsguard_mikrotik_drifts_total {len(data['drifts'])}",
+                    "# HELP opsguard_zabbix_raw_alerts_total Raw Zabbix PROBLEM alerts received",
+                    "# TYPE opsguard_zabbix_raw_alerts_total counter",
+                    f"opsguard_zabbix_raw_alerts_total {stats['raw_problem_alerts']}",
+                    "# HELP opsguard_zabbix_suppressed_alerts_total Cascading Zabbix alerts suppressed",
+                    "# TYPE opsguard_zabbix_suppressed_alerts_total counter",
+                    f"opsguard_zabbix_suppressed_alerts_total {stats['suppressed_alerts']}",
+                    "# HELP opsguard_zabbix_noise_reduction_pct Percentage of Zabbix alert noise suppressed",
+                    "# TYPE opsguard_zabbix_noise_reduction_pct gauge",
+                    f"opsguard_zabbix_noise_reduction_pct {stats['noise_reduction_pct']}",
+                    "# HELP opsguard_open_incidents_total Currently open correlated Zabbix incidents",
+                    "# TYPE opsguard_open_incidents_total gauge",
+                    f"opsguard_open_incidents_total {stats['open_incidents']}",
+                    "# HELP opsguard_heartbeats_registered_total Configured heartbeat watchdogs",
+                    "# TYPE opsguard_heartbeats_registered_total gauge",
+                    f"opsguard_heartbeats_registered_total {len(app.cfg.heartbeats)}",
+                ]
+                self._send_text("\n".join(lines) + "\n", "text/plain; version=0.0.4")
+                return
             if path == "/api/audit-report":
                 fmt = (qs.get("format", ["md"])[0] or "md").lower()
                 if fmt == "html":
@@ -218,11 +253,14 @@ def create_http_server(app: OpsGuardApp) -> ThreadingHTTPServer:
             self._send_json({"error": "not found"}, status=HTTPStatus.NOT_FOUND)
 
         def _check_auth(self) -> bool:
-            if not app.cfg.webhook_secret:
+            secret = app.cfg.webhook_secret
+            if not secret:
                 return True
             auth = self.headers.get("Authorization", "")
             token_hdr = self.headers.get("X-OpsGuard-Token", "")
-            if auth != f"Bearer {app.cfg.webhook_secret}" and token_hdr != app.cfg.webhook_secret:
+            bearer_ok = auth.startswith("Bearer ") and hmac.compare_digest(auth[7:], secret)
+            header_ok = bool(token_hdr) and hmac.compare_digest(token_hdr, secret)
+            if not (bearer_ok or header_ok):
                 self._send_json({"error": "unauthorized"}, status=HTTPStatus.UNAUTHORIZED)
                 return False
             return True
@@ -234,8 +272,9 @@ def create_http_server(app: OpsGuardApp) -> ThreadingHTTPServer:
                 if not self._check_auth():
                     return
                 job_name = parsed.path[len("/api/heartbeat/"):].strip("/")
-                if not job_name or "/" in job_name or len(job_name) > 80:
-                    self._send_json({"error": "invalid heartbeat job name"}, status=HTTPStatus.BAD_REQUEST)
+                allowed_jobs = {hb.name for hb in app.cfg.heartbeats}
+                if not job_name or "/" in job_name or job_name not in allowed_jobs:
+                    self._send_json({"error": "unknown heartbeat"}, status=HTTPStatus.NOT_FOUND)
                     return
                 length = int(self.headers.get("Content-Length", "0") or 0)
                 status_val, msg_val = "ok", ""

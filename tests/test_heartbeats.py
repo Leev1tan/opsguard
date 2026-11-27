@@ -83,6 +83,20 @@ class TestHeartbeats(unittest.TestCase):
                 r_list = requests.get(f"{base}/api/heartbeats", timeout=5)
                 self.assertEqual(r_list.status_code, 200)
                 self.assertEqual(r_list.json()["heartbeats"][0]["ping_count"], 2)
+
+                # Unknown heartbeat name -> 404 (prevents unbounded table growth on public demo)
+                r_unknown = requests.post(
+                    f"{base}/api/heartbeat/arbitrary-unlisted-job",
+                    headers={"X-OpsGuard-Token": "hb-secret"},
+                    timeout=5,
+                )
+                self.assertEqual(r_unknown.status_code, 404)
+
+                # Prometheus /metrics endpoint returns valid text exposition
+                r_metrics = requests.get(f"{base}/metrics", timeout=5)
+                self.assertEqual(r_metrics.status_code, 200)
+                self.assertIn("opsguard_health_score", r_metrics.text)
+                self.assertIn("opsguard_heartbeats_registered_total 1", r_metrics.text)
             finally:
                 httpd.shutdown()
                 httpd.server_close()

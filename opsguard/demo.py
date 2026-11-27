@@ -13,6 +13,14 @@ from opsguard.correlator import StormCorrelator
 from opsguard.storage import OpsStore
 
 
+def build_demo_heartbeats() -> list[HeartbeatConfig]:
+    return [
+        HeartbeatConfig(name="pbs-nightly-gc", max_age_minutes=1500, severity="high", description="PBS prune+GC cron"),
+        HeartbeatConfig(name="influx-voltage-collector", max_age_minutes=15, severity="high", description="Telemetry writer"),
+        HeartbeatConfig(name="k3s-bot-poller", max_age_minutes=10, severity="high", description="App polling loop"),
+    ]
+
+
 def build_demo_topology() -> list[TopologyNode]:
     nodes = [
         TopologyNode(host="gw-site-a-ccr2116", site="site-a", role="gateway", parent=""),
@@ -85,11 +93,7 @@ def populate_demo_data(store: OpsStore, data_dir: Path) -> StormCorrelator:
     store.replace_source_findings("proxmox", pve_findings + pbs_findings + node_ceph_findings + router_runtime_findings)
 
     # 2b. Dead-man's-switch heartbeats: 1 wedged collector (disk full), 2 healthy cron/app jobs
-    demo_hb_cfg = [
-        HeartbeatConfig(name="pbs-nightly-gc", max_age_minutes=1500, severity="high", description="PBS prune+GC cron"),
-        HeartbeatConfig(name="influx-voltage-collector", max_age_minutes=15, severity="high", description="Telemetry writer"),
-        HeartbeatConfig(name="k3s-bot-poller", max_age_minutes=10, severity="high", description="App polling loop"),
-    ]
+    demo_hb_cfg = build_demo_heartbeats()
     store.record_heartbeat("pbs-nightly-gc", status="ok", message="GC freed 142 GiB", ping_at=now - 3600)
     store.record_heartbeat("influx-voltage-collector", status="ok", message="Last write before /var/lib full", ping_at=now - 4 * 3600)
     store.record_heartbeat("k3s-bot-poller", status="ok", message="Poll loop active", ping_at=now - 90)
@@ -198,4 +202,5 @@ def make_demo_config(data_dir: str = "./data/demo", port: int = 8090, host: str 
         bind_host=host,
         bind_port=port,
         topology=build_demo_topology(),
+        heartbeats=build_demo_heartbeats(),
     )
