@@ -268,3 +268,53 @@ def fetch_router_export(cfg: MikroTikRouterConfig, timeout: int = 20) -> str:
     cmd.extend([f"{cfg.username}@{cfg.host}", "/export terse"])
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 5, check=True)
     return proc.stdout
+
+
+def poll_mikrotik_runtime_health(cfg: MikroTikRouterConfig, timeout: int = 12) -> list[dict[str, Any]]:
+    """Best-effort live RouterOS v7 REST check for conntrack usage, per-core RSS pinning, and clock year."""
+    if cfg.method != "rest":
+        return []
+    scheme = "https" if cfg.use_ssl else "http"
+    base = f"{scheme}://{cfg.host}:{cfg.port}/rest"
+    session = requests.Session()
+    session.auth = (cfg.username, cfg.password)
+    session.verify = cfg.verify_ssl
+
+    ct_entries, ct_max = 0, 0
+    cpu_cores: list[float] = []
+    router_year: int | None = None
+
+    try:
+        r = session.get(f"{base}/ip/firewall/connection/tracking", timeout=timeout)
+        if r.ok and isinstance(r.json(), dict):
+            d = r.json()
+            ct_entries = int(d.get("total-entries") or 0)
+            ct_max = int(d.get("max-entries") or 0)
+    except Exception:
+        pass
+
+    try:
+        r = session.get(f"{base}/system/resource/cpu", timeout=timeout)
+        if r.ok and isinstance(r.json(), list):
+            cpu_cores = [float(item.get("load") or 0.0) for item in r.json() if isinstance(item, dict)]
+    except Exception:
+        pass
+
+    try:
+        r = session.get(f"{base}/system/clock", timeout=timeout)
+        if r.ok and isinstance(r.json(), dict):
+            date_str = str(r.json().get("date") or "")
+            m = re.search(r"(19\d{2}|20\d{2})", date_str)
+            if m:
+                router_year = int(m.group(1))
+    except Exception:
+        pass
+
+    return analyze_router_runtime_health(
+        cfg.name,
+        cfg.site,
+        conntrack_entries=ct_entries,
+        conntrack_max=ct_max,
+        cpu_cores=cpu_cores or None,
+        router_year=router_year,
+    )

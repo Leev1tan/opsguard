@@ -71,6 +71,18 @@ topology:
     role: "workload"
     parent: "pve-site-a-01"
 
+# Dead-man's-switch heartbeats for cron jobs, data collectors, and k3s/app polling loops.
+# Ping with: curl -fsS -H "X-OpsGuard-Token: $OPSGUARD_WEBHOOK_SECRET" -X POST http://127.0.0.1:8090/api/heartbeat/<name>
+heartbeats:
+  - name: "pbs-nightly-gc"
+    max_age_minutes: 1500
+    severity: "high"
+    description: "PBS prune + garbage collection cron"
+  - name: "influx-voltage-collector"
+    max_age_minutes: 15
+    severity: "high"
+    description: "Telemetry collector freshness check"
+
 notifier:
   min_severity: "warning"
   telegram_bot_token: "${TELEGRAM_BOT_TOKEN:-}"

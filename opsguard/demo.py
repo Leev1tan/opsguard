@@ -5,9 +5,10 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from opsguard.collectors.heartbeats import analyze_heartbeats
 from opsguard.collectors.mikrotik import analyze_router_runtime_health, commit_router_config
 from opsguard.collectors.proxmox import analyze_node_and_ceph_health, analyze_pbs_datastore, analyze_pve_snapshot
-from opsguard.config import OpsGuardConfig, TopologyNode
+from opsguard.config import HeartbeatConfig, OpsGuardConfig, TopologyNode
 from opsguard.correlator import StormCorrelator
 from opsguard.storage import OpsStore
 
@@ -82,6 +83,17 @@ def populate_demo_data(store: OpsStore, data_dir: Path) -> StormCorrelator:
         cpu_cores=[96.0, 14.0, 12.0, 11.0, 15.0, 10.0, 13.0, 12.0],
     )
     store.replace_source_findings("proxmox", pve_findings + pbs_findings + node_ceph_findings + router_runtime_findings)
+
+    # 2b. Dead-man's-switch heartbeats: 1 wedged collector (disk full), 2 healthy cron/app jobs
+    demo_hb_cfg = [
+        HeartbeatConfig(name="pbs-nightly-gc", max_age_minutes=1500, severity="high", description="PBS prune+GC cron"),
+        HeartbeatConfig(name="influx-voltage-collector", max_age_minutes=15, severity="high", description="Telemetry writer"),
+        HeartbeatConfig(name="k3s-bot-poller", max_age_minutes=10, severity="high", description="App polling loop"),
+    ]
+    store.record_heartbeat("pbs-nightly-gc", status="ok", message="GC freed 142 GiB", ping_at=now - 3600)
+    store.record_heartbeat("influx-voltage-collector", status="ok", message="Last write before /var/lib full", ping_at=now - 4 * 3600)
+    store.record_heartbeat("k3s-bot-poller", status="ok", message="Poll loop active", ping_at=now - 90)
+    store.replace_source_findings("heartbeats", analyze_heartbeats(demo_hb_cfg, store.list_heartbeats(), now=now))
 
     # 3. MikroTik Git-backed drift + high-risk firewall exposure
     repo_dir = data_dir / "mikrotik-configs"

@@ -13,7 +13,8 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from opsguard import __version__
-from opsguard.collectors.mikrotik import commit_router_config, fetch_router_export
+from opsguard.collectors.heartbeats import analyze_heartbeats
+from opsguard.collectors.mikrotik import commit_router_config, fetch_router_export, poll_mikrotik_runtime_health
 from opsguard.collectors.proxmox import poll_pbs_server, poll_proxmox_cluster
 from opsguard.config import OpsGuardConfig
 from opsguard.correlator import StormCorrelator
@@ -90,6 +91,7 @@ class OpsGuardApp:
                     self.notifier.send(f["title"], f"{f['target']}\n{f['detail']}", severity=f["severity"])
 
         drifts_detected = 0
+        router_runtime_findings: list[dict[str, Any]] = []
         repo_dir = self.data_dir / "mikrotik-configs"
         for rtr in self.cfg.mikrotik_routers:
             try:
@@ -103,19 +105,36 @@ class OpsGuardApp:
                     if risk_summary:
                         body += f"\nSecurity flags:\n{risk_summary}"
                     self.notifier.send(f"MikroTik config drift: {rtr.name}", body, severity=sev)
+                router_runtime_findings.extend(poll_mikrotik_runtime_health(rtr))
             except Exception as exc:
                 msg = f"MikroTik backup failed ({rtr.name}): {exc}"
                 logger.warning(msg)
                 errors.append(msg)
 
+        if self.cfg.mikrotik_routers:
+            self.store.replace_source_findings("mikrotik_runtime", router_runtime_findings)
+            for f in router_runtime_findings:
+                if f["severity"] in ("critical", "high"):
+                    self.notifier.send(f["title"], f"{f['target']}\n{f['detail']}", severity=f["severity"])
+
+        hb_findings: list[dict[str, Any]] = []
+        if self.cfg.heartbeats:
+            hb_findings = analyze_heartbeats(self.cfg.heartbeats, self.store.list_heartbeats())
+            self.store.replace_source_findings("heartbeats", hb_findings)
+            for f in hb_findings:
+                if f["severity"] in ("critical", "high"):
+                    self.notifier.send(f["title"], f"{f['target']}\n{f['detail']}", severity=f["severity"])
+
         return {
             "proxmox_findings": len(proxmox_findings),
             "mikrotik_drifts": drifts_detected,
+            "mikrotik_runtime_findings": len(router_runtime_findings),
+            "heartbeat_findings": len(hb_findings),
             "errors": errors,
         }
 
     def start_background_poller(self) -> None:
-        if not (self.cfg.proxmox_clusters or self.cfg.pbs_servers or self.cfg.mikrotik_routers):
+        if not (self.cfg.proxmox_clusters or self.cfg.pbs_servers or self.cfg.mikrotik_routers or self.cfg.heartbeats):
             return
 
         def _loop() -> None:
@@ -185,6 +204,9 @@ def create_http_server(app: OpsGuardApp) -> ThreadingHTTPServer:
             if path == "/api/incidents":
                 self._send_json({"incidents": app.store.list_incidents(), "storm_stats": app.store.storm_stats()})
                 return
+            if path == "/api/heartbeats":
+                self._send_json({"heartbeats": list(app.store.list_heartbeats().values())})
+                return
             if path == "/api/audit-report":
                 fmt = (qs.get("format", ["md"])[0] or "md").lower()
                 if fmt == "html":
@@ -195,18 +217,53 @@ def create_http_server(app: OpsGuardApp) -> ThreadingHTTPServer:
 
             self._send_json({"error": "not found"}, status=HTTPStatus.NOT_FOUND)
 
+        def _check_auth(self) -> bool:
+            if not app.cfg.webhook_secret:
+                return True
+            auth = self.headers.get("Authorization", "")
+            token_hdr = self.headers.get("X-OpsGuard-Token", "")
+            if auth != f"Bearer {app.cfg.webhook_secret}" and token_hdr != app.cfg.webhook_secret:
+                self._send_json({"error": "unauthorized"}, status=HTTPStatus.UNAUTHORIZED)
+                return False
+            return True
+
         def do_POST(self) -> None:
             parsed = urlparse(self.path)
+
+            if parsed.path.startswith("/api/heartbeat/"):
+                if not self._check_auth():
+                    return
+                job_name = parsed.path[len("/api/heartbeat/"):].strip("/")
+                if not job_name or "/" in job_name or len(job_name) > 80:
+                    self._send_json({"error": "invalid heartbeat job name"}, status=HTTPStatus.BAD_REQUEST)
+                    return
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                status_val, msg_val = "ok", ""
+                if length > 0:
+                    if length > 64_000:
+                        self._send_json({"error": "payload too large"}, status=HTTPStatus.BAD_REQUEST)
+                        return
+                    try:
+                        body = json.loads(self.rfile.read(length).decode("utf-8"))
+                        if isinstance(body, dict):
+                            status_val = str(body.get("status") or "ok")
+                            msg_val = str(body.get("message") or "")
+                    except Exception:
+                        self._send_json({"error": "invalid json"}, status=HTTPStatus.BAD_REQUEST)
+                        return
+                rec = app.store.record_heartbeat(job_name, status=status_val, message=msg_val)
+                if app.cfg.heartbeats:
+                    hb_findings = analyze_heartbeats(app.cfg.heartbeats, app.store.list_heartbeats())
+                    app.store.replace_source_findings("heartbeats", hb_findings)
+                self._send_json({"ok": True, "heartbeat": rec}, status=HTTPStatus.OK)
+                return
+
             if parsed.path != "/webhook/zabbix":
                 self._send_json({"error": "not found"}, status=HTTPStatus.NOT_FOUND)
                 return
 
-            if app.cfg.webhook_secret:
-                auth = self.headers.get("Authorization", "")
-                token_hdr = self.headers.get("X-OpsGuard-Token", "")
-                if auth != f"Bearer {app.cfg.webhook_secret}" and token_hdr != app.cfg.webhook_secret:
-                    self._send_json({"error": "unauthorized"}, status=HTTPStatus.UNAUTHORIZED)
-                    return
+            if not self._check_auth():
+                return
 
             length = int(self.headers.get("Content-Length", "0") or 0)
             if length <= 0 or length > 1_000_000:

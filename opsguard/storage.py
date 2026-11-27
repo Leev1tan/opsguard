@@ -88,6 +88,14 @@ CREATE TABLE IF NOT EXISTS backup_baselines (
     last_size_bytes INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (cluster, vmid)
 );
+
+CREATE TABLE IF NOT EXISTS heartbeats (
+    name TEXT PRIMARY KEY,
+    last_ping_at REAL NOT NULL,
+    last_status TEXT NOT NULL DEFAULT 'ok',
+    last_message TEXT NOT NULL DEFAULT '',
+    ping_count INTEGER NOT NULL DEFAULT 1
+);
 """
 
 
@@ -464,3 +472,35 @@ class OpsStore:
             "open_incidents": int(open_incidents),
             "noise_reduction_pct": reduction_pct,
         }
+
+    def record_heartbeat(
+        self,
+        name: str,
+        status: str = "ok",
+        message: str = "",
+        ping_at: float | None = None,
+    ) -> dict[str, Any]:
+        ts = ping_at if ping_at is not None else time.time()
+        clean_status = (status or "ok").strip().lower()
+        clean_msg = (message or "").strip()[:500]
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO heartbeats (name, last_ping_at, last_status, last_message, ping_count)
+                VALUES (?, ?, ?, ?, 1)
+                ON CONFLICT(name) DO UPDATE SET
+                    last_ping_at = excluded.last_ping_at,
+                    last_status = excluded.last_status,
+                    last_message = excluded.last_message,
+                    ping_count = heartbeats.ping_count + 1
+                """,
+                (name, ts, clean_status, clean_msg),
+            )
+            self._conn.commit()
+            row = self._conn.execute("SELECT * FROM heartbeats WHERE name = ?", (name,)).fetchone()
+        return dict(row) if row else {"name": name, "last_ping_at": ts, "last_status": clean_status, "last_message": clean_msg, "ping_count": 1}
+
+    def list_heartbeats(self) -> dict[str, dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM heartbeats ORDER BY name ASC").fetchall()
+        return {r["name"]: dict(r) for r in rows}

@@ -1,14 +1,15 @@
 # Infrastructure Reliability Audit — Demo MSP — Proxmox + MikroTik + Zabbix Fleet
-Generated: 2026-11-26 22:25 UTC  
+Generated: 2026-11-27 02:24 UTC  
 **Overall Reliability Score:** 0/100  
-**Open Risks:** 6 critical · 10 high · 1 warning
+**Open Risks:** 6 critical · 11 high · 1 warning
 
 ## 1. Executive Summary
-- **Proxmox / PBS Active Findings:** 13
+- **Proxmox / PBS Active Findings:** 14
 - **MikroTik Config Drifts Recorded:** 2
 - **Zabbix Alert-Storm Suppression:** 22 raw alerts -> 2 correlated incidents (**90.9% noise reduction**)
 
 ## 2. Proxmox VE & PBS Backup Health Findings
+- **[HIGH] Stale heartbeat: 'influx-voltage-collector' silent for 240m (SLA 15m)** (`heartbeat/influx-voltage-collector`): No fresh ping received — daemon may be wedged (disk full / dead thread) or cron failed. Last message: Last write before /var/lib full
 - **[CRITICAL] VZDump backup failed on pve-site-a-02 (103)** (`cluster-eu-msp/pve-site-a-02/103`): Task exited with status 'job errors: snapshot lock timeout' (UPID: UPID:pve-02:err103).
 - **[CRITICAL] Silent backup gap: billing-radius-01 (VMID 102) has NO recorded backup** (`cluster-eu-msp/pve-site-a-01/vm-102`): Running QEMU billing-radius-01 on pve-site-a-01 is missing from successful VZDump task history.
 - **[HIGH] Stale backup: dc01-ad-primary (VMID 103) last backed up 42.0h ago** (`cluster-eu-msp/pve-site-a-02/vm-103`): Exceeds SLA threshold of 26h on node pve-site-a-02.
@@ -24,9 +25,9 @@ Generated: 2026-11-26 22:25 UTC
 - **[HIGH] Single-core CPU pinning on gw-site-a-ccr2116 (peak 96% vs avg 23%)** (`site-a/gw-site-a-ccr2116/cpu`): Likely BNG/NAT elephant flow or RSS queue imbalance pinning one CPU core while total CPU looks healthy.
 
 ## 3. MikroTik Configuration Drift & Security Audit
-- **gw-site-b-rb5009** (site `site-b`, commit `4030cfc`, 1 changed lines) — **SECURITY FLAGS (1)**
+- **gw-site-b-rb5009** (site `site-b`, commit `ac10391`, 1 changed lines) — **SECURITY FLAGS (1)**
   - [WARNING] Dynamic routing (BGP/OSPF/filter) configuration modified: `/routing filter rule add chain=uplink-in rule="accept"`
-- **gw-site-a-ccr2116** (site `site-a`, commit `f89857a`, 4 changed lines) — **SECURITY FLAGS (3)**
+- **gw-site-a-ccr2116** (site `site-a`, commit `727af41`, 4 changed lines) — **SECURITY FLAGS (3)**
   - [HIGH] allow-remote-requests=yes enabled on DNS — verify UDP/TCP 53 is dropped on WAN: `/ip dns set allow-remote-requests=yes servers=1.1.1.1,9.9.9.9`
   - [CRITICAL] Firewall drop rule modified or removed: `/ip firewall filter add chain=input in-interface-list=WAN action=drop comment="drop all WAN input"`
   - [CRITICAL] Management port (SSH/Telnet/HTTP/Winbox/API) accepted on input chain without strict restriction: `/ip firewall filter add chain=input action=accept protocol=tcp dst-port=8291 comment="temp remote winbox"`

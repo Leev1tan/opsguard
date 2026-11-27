@@ -398,13 +398,78 @@ def poll_proxmox_cluster(cfg: ProxmoxNodeConfig, timeout: int = 15) -> list[dict
         t_resp.raise_for_status()
         all_tasks.extend(t_resp.json().get("data", []))
 
-    return analyze_pve_snapshot(
+    findings = analyze_pve_snapshot(
         cfg.name,
         resources,
         all_tasks,
         max_backup_age_hours=cfg.max_backup_age_hours,
         exclude_vmids=cfg.exclude_vmids,
     )
+
+    # Best-effort live node runtime & Ceph OSD latency checks (non-fatal if cluster has no Ceph or restricted ACL)
+    nodes_status: list[dict[str, Any]] = []
+    for node in nodes:
+        try:
+            s_resp = session.get(f"{cfg.url}/api2/json/nodes/{node}/status", timeout=timeout)
+            if s_resp.ok:
+                sd = s_resp.json().get("data") or {}
+                swap = sd.get("swap") or {}
+                nodes_status.append(
+                    {
+                        "node": node,
+                        "wait_pct": float(sd.get("wait") or 0.0) * 100.0,
+                        "swap_total": float(swap.get("total") or 0.0),
+                        "swap_used": float(swap.get("used") or 0.0),
+                        "node_time": sd.get("time"),
+                    }
+                )
+        except Exception:
+            pass
+
+    ceph_status: dict[str, Any] | None = None
+    osd_perf: list[dict[str, Any]] = []
+    if nodes:
+        try:
+            c_resp = session.get(f"{cfg.url}/api2/json/cluster/ceph/status", timeout=timeout)
+            if c_resp.ok:
+                cd = c_resp.json().get("data") or {}
+                health_obj = cd.get("health") or {}
+                if health_obj.get("status"):
+                    checks = health_obj.get("checks") or {}
+                    summary = "; ".join(
+                        f"{k}: {(v.get('summary') or {}).get('message', '')}"
+                        for k, v in list(checks.items())[:3]
+                        if isinstance(v, dict)
+                    )
+                    ceph_status = {"health": health_obj.get("status"), "summary": summary or "Check ceph health detail"}
+        except Exception:
+            pass
+
+        try:
+            o_resp = session.get(f"{cfg.url}/api2/json/nodes/{nodes[0]}/ceph/osd", timeout=timeout)
+            if o_resp.ok:
+                tree = (o_resp.json().get("data") or {}).get("root", {})
+                stack = [tree]
+                while stack:
+                    cur = stack.pop()
+                    if isinstance(cur, dict):
+                        if cur.get("type") == "osd":
+                            osd_perf.append(
+                                {
+                                    "id": cur.get("id"),
+                                    "commit_latency_ms": float(cur.get("commit_latency_ms") or 0.0),
+                                    "apply_latency_ms": float(cur.get("apply_latency_ms") or 0.0),
+                                }
+                            )
+                        for ch in cur.get("children") or []:
+                            stack.append(ch)
+        except Exception:
+            pass
+
+    if nodes_status or ceph_status or osd_perf:
+        findings.extend(analyze_node_and_ceph_health(cfg.name, nodes_status, ceph_status, osd_perf))
+
+    return findings
 
 
 def poll_pbs_server(cfg: PbsConfig, store: OpsStore | None = None, timeout: int = 15) -> list[dict[str, Any]]:

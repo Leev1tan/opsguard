@@ -77,6 +77,14 @@ class TopologyNode:
 
 
 @dataclass
+class HeartbeatConfig:
+    name: str
+    max_age_minutes: int = 60
+    severity: str = "high"  # warning, high, critical
+    description: str = ""
+
+
+@dataclass
 class NotifierConfig:
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
@@ -99,6 +107,7 @@ class OpsGuardConfig:
     pbs_servers: list[PbsConfig] = field(default_factory=list)
     mikrotik_routers: list[MikroTikRouterConfig] = field(default_factory=list)
     topology: list[TopologyNode] = field(default_factory=list)
+    heartbeats: list[HeartbeatConfig] = field(default_factory=list)
     notifier: NotifierConfig = field(default_factory=NotifierConfig)
 
 
@@ -157,6 +166,15 @@ def load_config(path: str | Path) -> OpsGuardConfig:
         )
         for item in data.get("topology", [])
     ]
+    hb_list = [
+        HeartbeatConfig(
+            name=item["name"],
+            max_age_minutes=int(item.get("max_age_minutes", 60)),
+            severity=str(item.get("severity", "high")).lower(),
+            description=str(item.get("description", "")),
+        )
+        for item in data.get("heartbeats", [])
+    ]
     notif_raw = data.get("notifier", {})
     notifier = NotifierConfig(
         telegram_bot_token=notif_raw.get("telegram_bot_token", ""),
@@ -179,5 +197,6 @@ def load_config(path: str | Path) -> OpsGuardConfig:
         pbs_servers=pbs_list,
         mikrotik_routers=mikrotik_list,
         topology=topo_list,
+        heartbeats=hb_list,
         notifier=notifier,
     )
